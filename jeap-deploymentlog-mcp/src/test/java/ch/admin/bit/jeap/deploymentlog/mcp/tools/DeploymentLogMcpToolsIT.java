@@ -10,6 +10,7 @@ import ch.admin.bit.jeap.deploymentlog.web.api.dto.ChangelogDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.dto.ComponentVersionCreateDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.dto.DeploymentCreateDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.dto.DeploymentUpdateStateDto;
+import ch.admin.bit.jeap.mcp.config.McpProperties;
 import ch.admin.bit.jeap.mcp.test.McpTestClient;
 import ch.admin.bit.jeap.mcp.test.McpTestSupportConfiguration;
 import ch.admin.bit.jeap.mcp.test.McpTestTokens;
@@ -24,9 +25,11 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.util.TestSocketUtils;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -76,6 +79,10 @@ class DeploymentLogMcpToolsIT {
     private MockMvc mockMvc;
     @Autowired
     private ObjectMapper objectMapper;
+    @Autowired
+    private McpProperties mcpProperties;
+    @Autowired
+    private TransactionAttributeSource transactionAttributeSource;
 
     @Test
     void listTools_publishesBothToolsAsReadOnly_withTheirRequiredParameters() {
@@ -198,6 +205,18 @@ class DeploymentLogMcpToolsIT {
         mockMvc.perform(get("/api/system/{system}/component/service/currentVersion/DEV", system)
                         .header("Authorization", "Bearer " + tokens.withRoles(READ_ROLE)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void protectiveDefaults_reachTheStarter_andTheQueryTransactions() throws NoSuchMethodException {
+        assertThat(mcpProperties.getLimits().getMaxConcurrentCalls()).isEqualTo(4);
+        assertThat(mcpProperties.getTools().get("get_components").getMaxConcurrentCalls()).isEqualTo(2);
+        for (Method query : List.of(
+                DeploymentLogQueries.class.getMethod("getDeployedVersion", String.class, String.class, String.class),
+                DeploymentLogQueries.class.getMethod("getComponents", String.class, String.class, boolean.class, long.class, int.class))) {
+            assertThat(transactionAttributeSource.getTransactionAttribute(query, DeploymentLogQueries.class).getTimeout())
+                    .as("%s: timeout placeholder resolved", query.getName()).isEqualTo(4);
+        }
     }
 
     @SuppressWarnings("unchecked")

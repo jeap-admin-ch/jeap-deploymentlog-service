@@ -12,7 +12,8 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Optional module `jeap-deploymentlog-mcp`: an MCP server (jEAP MCP starter) with the read-only tools
   `get_deployed_version` and `get_components` for AI agents, authorized with the semantic role
   `<system-name>_@deployment_#read`. Requires the instance to be a jEAP OAuth2 resource server; the REST API keeps
-  HTTP basic auth. See [docs/mcp.md](docs/mcp.md).
+  HTTP basic auth. Default concurrency limits and a query timeout keep agent calls from taking up the database
+  connection pool. See [docs/mcp.md](docs/mcp.md).
 
 ## [16.31.0] - 2026-11-29
 

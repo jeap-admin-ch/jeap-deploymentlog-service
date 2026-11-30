@@ -52,6 +52,12 @@ public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPost
         defaults.put("spring.ai.mcp.server.capabilities.completion", "false");
         defaults.put("jeap.mcp.tools.get_deployed_version.timeout", "5s");
         defaults.put("jeap.mcp.tools.get_components.timeout", "10s");
+        // Each tool call holds a database connection; stay well below the connection pool (10 by default) shared
+        // with the REST API recording the deployments
+        defaults.put("jeap.mcp.limits.max-concurrent-calls", "4");
+        defaults.put("jeap.mcp.tools.get_components.max-concurrent-calls", "2");
+        // Below the tool timeouts, so the database cancels a slow query before the starter gives up on the call
+        defaults.put("jeap.deploymentlog.mcp.query-timeout-seconds", "4");
         return defaults;
     }
 }

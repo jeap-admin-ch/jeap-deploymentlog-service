@@ -1,14 +1,17 @@
 package ch.admin.bit.jeap.deploymentlog.mcp.tools;
 
+import ch.admin.bit.jeap.mcp.McpErrorCode;
 import ch.admin.bit.jeap.mcp.McpToolException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 
 import java.util.function.Supplier;
 
@@ -29,6 +32,9 @@ public class DeploymentLogMcpTools {
 
     public static final String GET_DEPLOYED_VERSION = "get_deployed_version";
     public static final String GET_COMPONENTS = "get_components";
+
+    static final int GET_COMPONENTS_DEFAULT_LIMIT = 100;
+    static final int GET_COMPONENTS_MAX_LIMIT = 500;
 
     private static final String ENVIRONMENT_DESCRIPTION = """
             Name of the environment (stage), for example DEV, REF, ABN or PROD. Matched case-insensitively.""";
@@ -71,7 +77,7 @@ public class DeploymentLogMcpTools {
                     entries; while nextOffset is set, call again with offset=nextOffset to get the next page.""",
             annotations = @McpTool.McpAnnotations(title = "List deployed components", readOnlyHint = true,
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
-    public DeployedComponentsPage getComponents(
+    public ResultPage<DeployedComponent> getComponents(
             @McpToolParam(required = false, description = ENVIRONMENT_DESCRIPTION
                     + " Restricts the list to this environment.")
             String environment,
@@ -85,7 +91,7 @@ public class DeploymentLogMcpTools {
             @McpToolParam(required = false, description = "Number of entries to skip. Default 0.")
             Integer offset,
             @McpToolParam(required = false, description = "Maximum number of entries to return, 1 to "
-                    + ToolParameters.MAX_LIMIT + ". Default " + ToolParameters.DEFAULT_LIMIT + ".")
+                    + GET_COMPONENTS_MAX_LIMIT + ". Default " + GET_COMPONENTS_DEFAULT_LIMIT + ".")
             Integer limit) {
         String environmentName = ToolParameters.optionalName("environment", environment);
         String system = ToolParameters.optionalName("systemName", systemName);
@@ -93,17 +99,22 @@ public class DeploymentLogMcpTools {
             throw ToolParameters.invalid("Pass at least one of the parameters 'environment' and 'systemName'.");
         }
         long firstEntry = ToolParameters.offset(offset);
-        int maxEntries = ToolParameters.limit(limit);
+        int maxEntries = ToolParameters.limit(limit, GET_COMPONENTS_DEFAULT_LIMIT, GET_COMPONENTS_MAX_LIMIT);
         return fromSource(() -> queries.getComponents(environmentName, system, Boolean.TRUE.equals(includeUndeployed),
                 firstEntry, maxEntries));
     }
 
     /**
-     * Tells failures to read the Deployment Log database apart from missing data and from unexpected errors.
+     * Tells failures to read the Deployment Log database apart from missing data and from unexpected errors. A
+     * query cancelled at its timeout (see {@link QueryTimeouts}) is reported like an exceeded tool deadline.
      */
     private static <T> T fromSource(Supplier<T> query) {
         try {
             return query.get();
+        } catch (QueryTimeoutException | TransactionTimedOutException e) {
+            log.warn("A Deployment Log query exceeded its timeout during an MCP tool call", e);
+            throw new McpToolException(McpErrorCode.TIMEOUT.name(),
+                    "The query took too long. Narrow the filters and try again.");
         } catch (DataAccessException | TransactionException e) {
             log.warn("Reading the Deployment Log database failed during an MCP tool call", e);
             throw new McpToolException(SOURCE_UNAVAILABLE,

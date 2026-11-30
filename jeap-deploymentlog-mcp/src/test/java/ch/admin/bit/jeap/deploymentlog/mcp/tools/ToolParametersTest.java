@@ -34,11 +34,11 @@ class ToolParametersTest {
         assertThat(ToolParameters.offset(null)).isZero();
         assertThat(ToolParameters.offset(7)).isEqualTo(7);
         assertInvalid(() -> ToolParameters.offset(-1), "offset");
-        assertThat(ToolParameters.limit(null)).isEqualTo(100);
-        assertThat(ToolParameters.limit(1)).isEqualTo(1);
-        assertThat(ToolParameters.limit(500)).isEqualTo(500);
-        assertInvalid(() -> ToolParameters.limit(0), "limit");
-        assertInvalid(() -> ToolParameters.limit(501), "limit");
+        assertThat(ToolParameters.limit(null, 20, 100)).isEqualTo(20);
+        assertThat(ToolParameters.limit(1, 20, 100)).isEqualTo(1);
+        assertThat(ToolParameters.limit(100, 20, 100)).isEqualTo(100);
+        assertInvalid(() -> ToolParameters.limit(0, 20, 100), "limit");
+        assertInvalid(() -> ToolParameters.limit(101, 20, 100), "between 1 and 100");
     }
 
     private static void assertInvalid(Runnable call, String messagePart) {

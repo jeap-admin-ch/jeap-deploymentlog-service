@@ -11,8 +11,6 @@ final class ToolParameters {
 
     /** Length of the name columns in the database. */
     static final int MAX_NAME_LENGTH = 255;
-    static final int DEFAULT_LIMIT = 100;
-    static final int MAX_LIMIT = 500;
 
     private ToolParameters() {
     }
@@ -40,12 +38,12 @@ final class ToolParameters {
         return value;
     }
 
-    static int limit(Integer value) {
+    static int limit(Integer value, int defaultLimit, int maxLimit) {
         if (value == null) {
-            return DEFAULT_LIMIT;
+            return defaultLimit;
         }
-        if (value < 1 || value > MAX_LIMIT) {
-            throw invalid("Parameter 'limit' must be between 1 and %d.".formatted(MAX_LIMIT));
+        if (value < 1 || value > maxLimit) {
+            throw invalid("Parameter 'limit' must be between 1 and %d.".formatted(maxLimit));
         }
         return value;
     }

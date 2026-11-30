@@ -147,11 +147,29 @@ The module contributes the following defaults with the lowest precedence; an ins
 | `spring.ai.mcp.server.stateless.mcp-endpoint`       | `/mcp`          |
 | `spring.ai.mcp.server.capabilities.resource/prompt/completion` | `false` (only tools) |
 | `jeap.mcp.tools.get_deployed_version.timeout`       | `5s`            |
-| `jeap.mcp.tools.get_components.timeout`            | `10s`           |
+| `jeap.mcp.tools.get_components.timeout`             | `10s`           |
+| `jeap.mcp.limits.max-concurrent-calls`              | `4`             |
+| `jeap.mcp.tools.get_components.max-concurrent-calls` | `2`            |
+| `jeap.deploymentlog.mcp.query-timeout-seconds`      | `4`             |
 
 `spring.ai.mcp.server.name` is also returned as `source.name`, so an organisation running several instances can
 tell them apart. The execution limits (`jeap.mcp.limits.*`, `jeap.mcp.tools.<name>.*`) are described in the jEAP MCP
 starter.
+
+### Protecting the database
+
+Every tool call holds a database connection while it runs, from the same pool
+(`spring.datasource.hikari.maximum-pool-size`, 10 by default) the REST API uses to record deployments. The defaults
+above therefore keep agents from taking up that pool:
+
+- At most 4 tool calls run at the same time per instance (2 of them `get_components`); further calls are rejected
+  immediately with `CAPACITY_EXCEEDED` and can be retried. Raise the limits only together with the pool size.
+- The queries of a tool call run with a transaction timeout of `jeap.deploymentlog.mcp.query-timeout-seconds`, which
+  becomes the statement timeout: the database cancels a slow query itself, instead of letting it run on, holding
+  its connection, after the starter has given up on the call at the tool timeout. Keep it below the tool timeouts.
+  A cancelled query is reported as `TIMEOUT`.
+- If the instance has a read replica, enable it (`jeap.datasource.replica.enabled`, see `jeap-spring-boot-tx`): the
+  tool queries are read-replica transactions and then run on the replica instead of the primary database.
 
 ## Connecting a client
 
