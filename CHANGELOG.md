@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [16.32.0] - 2026-11-30
+
+### Added
+
+- Optional module `jeap-deploymentlog-mcp`: an MCP server (jEAP MCP starter) with the read-only tools
+  `get_deployed_version` and `get_components` for AI agents, authorized with the semantic role
+  `<system-name>_@deployment_#read`. Requires the instance to be a jEAP OAuth2 resource server; the REST API keeps
+  HTTP basic auth. See [docs/mcp.md](docs/mcp.md).
+
 ## [16.31.0] - 2026-11-29
 
 ### Dependencies

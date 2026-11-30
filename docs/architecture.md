@@ -6,12 +6,13 @@ project, see [Getting Started](getting-started.md).
 
 ## Building blocks
 
-The library consists of six Maven modules layered so that every module only depends downwards:
+The library consists of seven Maven modules layered so that every module only depends downwards:
 
 ```mermaid
 flowchart TD
   Instance["jeap-deploymentlog-service-instance<br/><i>packaging only</i>"]
   Web["jeap-deploymentlog-web<br/>REST controllers, security, OpenAPI"]
+  Mcp["jeap-deploymentlog-mcp<br/><i>optional</i> MCP tools for AI agents"]
   Docgen["jeap-deploymentlog-docgen<br/>Confluence documentation generation"]
   Jira["jeap-deploymentlog-jira<br/>Jira REST client"]
   Persistence["jeap-deploymentlog-persistence<br/>repository implementations, Flyway"]
@@ -24,6 +25,7 @@ flowchart TD
   Docgen --> Persistence
   Docgen --> Domain
   Persistence --> Domain
+  Mcp --> Domain
 ```
 
 | Module                            | Contains                                                                                                                                                   |
@@ -34,9 +36,11 @@ flowchart TD
 | `jeap-deploymentlog-docgen`       | The documentation generation: Thymeleaf rendering, the Confluence adapter, the async service and the scheduled jobs.                                       |
 | `jeap-deploymentlog-web`          | The REST controllers and their DTOs, the API security configuration, the OpenAPI configuration and the Spring Boot application class.                       |
 | `jeap-deploymentlog-service-instance` | A POM-only module bundling `jeap-deploymentlog-web`, meant to be used as the Maven parent of a service instance.                                        |
+| `jeap-deploymentlog-mcp`          | Optional, added by an instance next to `jeap-deploymentlog-web`: read-only MCP tools on the endpoint of the jEAP MCP starter, see [MCP Server](mcp.md). It only depends on the domain; the repository implementations come from the persistence module at runtime. |
 
 Every module contributes a Spring Boot `@AutoConfiguration` (`DomainConfiguration`,
-`PersistenceConfiguration`, `JiraWebClientConfig`, `DocumentationGeneratorConfig`, `DeploymentLogConfig`),
+`PersistenceConfiguration`, `JiraWebClientConfig`, `DocumentationGeneratorConfig`, `DeploymentLogConfig`,
+`DeploymentLogMcpConfig`),
 so an instance only has to add the dependency and the configuration.
 
 ## Domain model

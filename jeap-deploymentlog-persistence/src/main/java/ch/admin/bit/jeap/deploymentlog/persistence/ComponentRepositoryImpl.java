@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.deploymentlog.domain.Component;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentRepository;
 import lombok.RequiredArgsConstructor;
 
+import java.util.List;
 import java.util.UUID;
 
 @org.springframework.stereotype.Component
@@ -27,5 +28,10 @@ public class ComponentRepositoryImpl implements ComponentRepository {
     @Override
     public java.util.Optional<Component> findById(UUID componentId) {
         return jpaComponentRepository.findById(componentId);
+    }
+
+    @Override
+    public List<Component> findByName(String name) {
+        return jpaComponentRepository.findByName(name);
     }
 }

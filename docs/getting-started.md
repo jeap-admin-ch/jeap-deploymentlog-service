@@ -248,6 +248,9 @@ see [Operations](operations.md).
   link back to the build that produced the artifact, see [REST API](rest-api.md#artifact-versions-and-references).
 - **Remedy change links** — set `jeap.deploymentlog.documentation-generator.config.remedy-change-link-root-url`
   to turn the `remedyChangeId` of a deployment into a link on the generated page.
+- **MCP server for AI agents** — add `jeap-deploymentlog-mcp` to let agents read the deployed versions via
+  the Model Context Protocol. It requires the instance to be configured as a jEAP OAuth2 resource server, see
+  [MCP Server](mcp.md).
 
 ## Related
 
@@ -255,4 +258,5 @@ see [Operations](operations.md).
 - [Configuration](configuration.md)
 - [REST API](rest-api.md)
 - [Documentation Generation](documentation-generation.md)
+- [MCP Server](mcp.md)
 - [Operations](operations.md)

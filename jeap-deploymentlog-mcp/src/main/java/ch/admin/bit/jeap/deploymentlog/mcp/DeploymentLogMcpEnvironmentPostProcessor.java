@@ -1,0 +1,57 @@
+package ch.admin.bit.jeap.deploymentlog.mcp;
+
+import org.springframework.boot.EnvironmentPostProcessor;
+import org.springframework.boot.SpringApplication;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.MapPropertySource;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Contributes the MCP server defaults of the Deployment Log with the lowest precedence, so an instance can still
+ * override each of them. This is done as an environment post processor rather than a {@code @PropertySource}
+ * because Spring AI selects its transport auto-configuration by a condition on
+ * {@code spring.ai.mcp.server.protocol}, which is evaluated before a {@code @PropertySource} would be loaded.
+ */
+public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPostProcessor {
+
+    static final String PROPERTY_SOURCE_NAME = "deploymentlogMcpDefaults";
+
+    static final String SERVER_NAME = "deploymentlog";
+
+    private static final String INSTRUCTIONS = """
+            Deployment Log: records which version of which component (microservice) of which system is deployed on \
+            which environment (stage). Use get_deployed_version for the version of one component on one environment, \
+            and get_components to list the components deployed on an environment or of a system. Only successfully \
+            completed code deployments change the deployed version.""";
+
+    @Override
+    public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        if (!environment.getPropertySources().contains(PROPERTY_SOURCE_NAME)) {
+            environment.getPropertySources().addLast(new MapPropertySource(PROPERTY_SOURCE_NAME, defaults()));
+        }
+    }
+
+    static Map<String, Object> defaults() {
+        Map<String, Object> defaults = new LinkedHashMap<>();
+        defaults.put("spring.ai.mcp.server.name", SERVER_NAME);
+        String version = DeploymentLogMcpEnvironmentPostProcessor.class.getPackage().getImplementationVersion();
+        if (version != null) {
+            defaults.put("spring.ai.mcp.server.version", version);
+        }
+        defaults.put("spring.ai.mcp.server.instructions", INSTRUCTIONS);
+        // The jEAP MCP starter only supports a SYNC, STATELESS server
+        defaults.put("spring.ai.mcp.server.type", "SYNC");
+        defaults.put("spring.ai.mcp.server.protocol", "STATELESS");
+        defaults.put("spring.ai.mcp.server.stateless.mcp-endpoint", "/mcp");
+        defaults.put("spring.ai.mcp.server.annotation-scanner.enabled", "true");
+        // Only tools are offered
+        defaults.put("spring.ai.mcp.server.capabilities.resource", "false");
+        defaults.put("spring.ai.mcp.server.capabilities.prompt", "false");
+        defaults.put("spring.ai.mcp.server.capabilities.completion", "false");
+        defaults.put("jeap.mcp.tools.get_deployed_version.timeout", "5s");
+        defaults.put("jeap.mcp.tools.get_components.timeout", "10s");
+        return defaults;
+    }
+}

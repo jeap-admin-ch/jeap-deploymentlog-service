@@ -4,6 +4,7 @@ import ch.admin.bit.jeap.deploymentlog.domain.Component;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentVersionSummary;
 import ch.admin.bit.jeap.deploymentlog.domain.Environment;
 import ch.admin.bit.jeap.deploymentlog.domain.EnvironmentComponentVersionState;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.CrudRepository;
@@ -55,4 +56,37 @@ public interface JpaEnvironmentComponentVersionStateRepository extends CrudRepos
                 and d.startedAt < :undeployedBefore)
             """)
     int deleteUndeployedBefore(@Param("undeployedBefore") ZonedDateTime undeployedBefore);
+
+    // Optional filters as flag + id: binding a null UUID for "is null" checks fails on PostgreSQL, so callers
+    // always pass a non-null id together with a flag telling whether to apply it.
+    @Query("""
+            select ecvs from EnvironmentComponentVersionState ecvs \
+            join fetch ecvs.component c \
+            join fetch c.system s \
+            join fetch ecvs.environment e \
+            join fetch ecvs.deployment d \
+            left join fetch ecvs.componentVersion cv \
+            where (:filterByEnvironment = false or e.id = :environmentId) \
+            and (:filterBySystem = false or s.id = :systemId) \
+            and (:includeUndeployed = true or d.sequence <> ch.admin.bit.jeap.deploymentlog.domain.DeploymentSequence.UNDEPLOYED) \
+            order by s.name, c.name, e.stagingOrder, e.name, ecvs.id
+            """)
+    List<EnvironmentComponentVersionState> findDeployedComponents(@Param("filterByEnvironment") boolean filterByEnvironment,
+                                                                  @Param("environmentId") UUID environmentId,
+                                                                  @Param("filterBySystem") boolean filterBySystem,
+                                                                  @Param("systemId") UUID systemId,
+                                                                  @Param("includeUndeployed") boolean includeUndeployed,
+                                                                  Pageable pageable);
+
+    @Query("""
+            select count(ecvs) from EnvironmentComponentVersionState ecvs \
+            where (:filterByEnvironment = false or ecvs.environment.id = :environmentId) \
+            and (:filterBySystem = false or ecvs.component.system.id = :systemId) \
+            and (:includeUndeployed = true or ecvs.deployment.sequence <> ch.admin.bit.jeap.deploymentlog.domain.DeploymentSequence.UNDEPLOYED)
+            """)
+    long countDeployedComponents(@Param("filterByEnvironment") boolean filterByEnvironment,
+                                 @Param("environmentId") UUID environmentId,
+                                 @Param("filterBySystem") boolean filterBySystem,
+                                 @Param("systemId") UUID systemId,
+                                 @Param("includeUndeployed") boolean includeUndeployed);
 }

@@ -206,4 +206,69 @@ class EnvironmentComponentVersionStateRepositoryImplTest {
                 .allMatch(componentVersionSummary -> componentVersionSummary.getVersion() == null)
                 .allMatch(componentVersionSummary -> componentVersionSummary.getUndeployedAt() != null);
     }
+
+    @Test
+    void findDeployedComponents_ordersBySystemComponentAndStagingOrder_andFiltersAndPages() {
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(deploymentRefAA));
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(deploymentDevAA));
+        Deployment undeploymentDevBB = deploymentRepository.save(TestDataFactory.createDeployment(environmentDev, systemBMicroserviceB,
+                ZonedDateTime.now(), "(undeployed)", TestDataFactory.createDeploymentTarget(), DeploymentSequence.UNDEPLOYED));
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(undeploymentDevBB));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(environmentComponentVersionStateRepository.findDeployedComponents(null, null, false, 0, 10))
+                .as("tombstones excluded, DEV (staging order 0) before REF (1)")
+                .extracting(EnvironmentComponentVersionStateRepositoryImplTest::describe)
+                .containsExactly("System A/Microservice A/DEV", "System A/Microservice A/REF");
+        assertThat(environmentComponentVersionStateRepository.findDeployedComponents(null, null, true, 0, 10))
+                .extracting(EnvironmentComponentVersionStateRepositoryImplTest::describe)
+                .containsExactly("System A/Microservice A/DEV", "System A/Microservice A/REF", "System B/Microservice B/DEV");
+        assertThat(environmentComponentVersionStateRepository.findDeployedComponents(environmentDev, null, true, 0, 10))
+                .extracting(EnvironmentComponentVersionStateRepositoryImplTest::describe)
+                .containsExactly("System A/Microservice A/DEV", "System B/Microservice B/DEV");
+        assertThat(environmentComponentVersionStateRepository.findDeployedComponents(null, systemB, true, 0, 10))
+                .extracting(EnvironmentComponentVersionStateRepositoryImplTest::describe)
+                .containsExactly("System B/Microservice B/DEV");
+        assertThat(environmentComponentVersionStateRepository.findDeployedComponents(environmentRef, systemB, true, 0, 10))
+                .isEmpty();
+
+        assertThat(environmentComponentVersionStateRepository.findDeployedComponents(null, null, true, 1, 1))
+                .as("offset that is not a multiple of the limit")
+                .extracting(EnvironmentComponentVersionStateRepositoryImplTest::describe)
+                .containsExactly("System A/Microservice A/REF");
+        assertThat(environmentComponentVersionStateRepository.countDeployedComponents(null, null, true)).isEqualTo(3);
+        assertThat(environmentComponentVersionStateRepository.countDeployedComponents(null, null, false)).isEqualTo(2);
+        assertThat(environmentComponentVersionStateRepository.countDeployedComponents(environmentDev, systemA, false)).isEqualTo(1);
+    }
+
+    @Test
+    void findDeployedComponents_initializesTheAssociationsNeededToDescribeARow() {
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(deploymentDevAA));
+        entityManager.flush();
+        entityManager.clear();
+
+        EnvironmentComponentVersionState state = environmentComponentVersionStateRepository.findDeployedComponents(environmentDev, systemA, false, 0, 1).getFirst();
+
+        assertThat(org.hibernate.Hibernate.isInitialized(state.getComponent())).isTrue();
+        assertThat(org.hibernate.Hibernate.isInitialized(state.getComponent().getSystem())).isTrue();
+        assertThat(org.hibernate.Hibernate.isInitialized(state.getEnvironment())).isTrue();
+        assertThat(org.hibernate.Hibernate.isInitialized(state.getComponentVersion())).isTrue();
+        assertThat(org.hibernate.Hibernate.isInitialized(state.getDeployment())).isTrue();
+    }
+
+    @Test
+    void componentRepositoryFindByName_findsTheComponentOfEverySystemWithThatName() {
+        componentRepository.save(new Component("Microservice A", systemB));
+        entityManager.flush();
+
+        assertThat(componentRepository.findByName("Microservice A"))
+                .extracting(component -> component.getSystem().getName())
+                .containsExactlyInAnyOrder("System A", "System B");
+        assertThat(componentRepository.findByName("microservice a")).as("exact match only").isEmpty();
+    }
+
+    private static String describe(EnvironmentComponentVersionState state) {
+        return state.getComponent().getSystem().getName() + "/" + state.getComponent().getName() + "/" + state.getEnvironment().getName();
+    }
 }

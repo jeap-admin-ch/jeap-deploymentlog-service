@@ -40,7 +40,7 @@ needed. Flyway migrations run against H2 in tests, so schema changes must stay P
 
 ## Module architecture
 
-Six Maven modules in a clean-architecture layering (depend downward):
+Seven Maven modules in a clean-architecture layering (depend downward):
 
 - **`jeap-deploymentlog-domain`** — Domain model + repository **interfaces**. Note: domain classes are *also* the JPA
   `@Entity` classes (single model, no separate persistence DTOs). Aggregate roots: `Deployment` (central; `externalId`,
@@ -58,6 +58,15 @@ Six Maven modules in a clean-architecture layering (depend downward):
   `@SpringBootApplication` entry point. Uses jEAP starters (`security`, `monitoring`, `swagger`, `jeap-spring-boot-tx`).
 - **`jeap-deploymentlog-service-instance`** (→ web) — Packaging-only module (`pom.xml` with a single dependency, no
   source).
+- **`jeap-deploymentlog-mcp`** (→ domain; web only in test scope) — **Opt-in** MCP server (`jeap-spring-boot-mcp-starter`)
+  with the read-only tools `get_deployed_version` and `get_components`; instances add it next to `-web`. Kept out of
+  `-web` and `-service-instance` because the starter fails the startup unless the instance is a jEAP OAuth2 resource
+  server, while the REST API stays on HTTP Basic auth. Tools require the semantic role `<system-name>_@deployment_#read`
+  (startup fails without `jeap.security.oauth2.resourceserver.system-name`); no per-system data authorization by
+  design. Server defaults come from `DeploymentLogMcpEnvironmentPostProcessor` (not `@PropertySource`: Spring AI picks
+  its transport by a condition on `spring.ai.mcp.server.protocol`). Queries run in `@TransactionalReadReplica` and map
+  entities inside the transaction (tools run on a separate thread). Business errors are `McpToolException` codes
+  (`ToolErrorCodes`); DB failures map to `SOURCE_UNAVAILABLE`. See `docs/mcp.md`.
 
 This service is **request-driven only** — it does *not* use jEAP messaging/Kafka/inbox/outbox/error-handling. Asynchrony
 is plain Spring `@Async` + ShedLock + an in-process `DocgenLocks` mutex keyed by system name.

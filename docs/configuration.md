@@ -169,8 +169,16 @@ after `spring.application.name`.
 Flyway migrates the schema at startup from the migrations bundled in `jeap-deploymentlog-persistence`
 (`db/migration`), picked up through the default `spring.flyway.locations`.
 
+## MCP server
+
+The optional module `jeap-deploymentlog-mcp` is configured with the jEAP security starter
+(`jeap.security.oauth2.resourceserver.*`, including the mandatory `system-name`), the jEAP MCP starter
+(`jeap.mcp.*`, at least `jeap.mcp.security.resource-uri`) and Spring AI (`spring.ai.mcp.server.*`, with defaults
+contributed by the module). See [MCP Server](mcp.md#setting-up-an-instance).
+
 ## Related
 
 - [Getting Started](getting-started.md)
 - [REST API](rest-api.md)
+- [MCP Server](mcp.md)
 - [Operations](operations.md)

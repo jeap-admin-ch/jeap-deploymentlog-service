@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: deploymentlog-mcp-test
+  autoconfigure:
+    # Test the real authentication instead of the permit-all chain of the jEAP security test starter
+    exclude: ch.admin.bit.jeap.security.test.resource.configuration.PermitAllWebSecurityConfiguration
+  datasource:
+    driver-class-name: org.h2.Driver
+    url: "jdbc:h2:mem:mcptestdb;MODE=PostgreSQL"
+  flyway:
+    init-sqls:
+      - SET NON_KEYWORDS year
+    locations:
+      - classpath:db/migration
+      - classpath:db/testdata
+  jpa:
+    database: h2
+    database-platform: org.hibernate.dialect.H2Dialect
+
+jeap:
+  security:
+    oauth2:
+      resourceserver:
+        system-name: testsystem
+        authorization-server:
+          issuer: http://localhost/auth
+  mcp:
+    security:
+      resource-uri: http://localhost/mcp
+  deploymentlog:
+    documentation:
+      root-url: "https://confluence.ch"
+    documentation-generator:
+      confluence:
+        url: "https://foo"
+        username: user
+        password: password
+        root-page-id: "123456"
+        space-key: space
+        mock-confluence-client: true
+      scheduled:
+        cron: "-"
+      config:
+        remedy-change-link-root-url: "https://remedy"
+    read-user:
+      username: read
+      password: "{noop}secret"
+    write-user:
+      username: write
+      password: "{noop}secret"
+    jira:
+      url: "https://foo"
+      username: user
+      password: password
+      mock-jira-client: true
+      app-id: b5541b5e-27e3-40b6-a607-cbb11ec458ba
