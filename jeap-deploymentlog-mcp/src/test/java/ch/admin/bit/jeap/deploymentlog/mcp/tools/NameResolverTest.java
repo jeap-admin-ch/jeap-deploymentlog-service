@@ -80,6 +80,14 @@ class NameResolverTest {
     }
 
     @Test
+    void componentName_mustExist_butMayBeUsedInSeveralSystems() {
+        when(componentRepository.findByName("service")).thenReturn(List.of(service, new Component("service", new System("abc"))));
+
+        assertThat(names.componentName("service")).isEqualTo("service");
+        assertError(() -> names.componentName("other"), "COMPONENT_NOT_FOUND", "No component named 'other'");
+    }
+
+    @Test
     void listed_truncatesLongLists() {
         assertThat(NameResolver.listed(Stream.of())).isEqualTo("none");
         assertThat(NameResolver.listed(Stream.of("a", "b"))).isEqualTo("a, b");

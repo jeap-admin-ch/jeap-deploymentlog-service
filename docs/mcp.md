@@ -1,7 +1,7 @@
 # MCP Server
 
-The optional module `jeap-deploymentlog-mcp` lets AI agents read the current deployment state of a Deployment Log
-instance via the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). It builds on the
+The optional module `jeap-deploymentlog-mcp` lets AI agents read the current deployment state and search the
+deployment history of a Deployment Log instance via the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). It builds on the
 [jEAP MCP starter](https://github.com/jeap-admin-ch/jeap-spring-boot-mcp-starter), which provides the MCP endpoint
 (Spring AI, `SYNC`, `STATELESS`, Streamable HTTP), OAuth2 authentication, execution limits, a stable error contract
 and metrics.
@@ -15,10 +15,12 @@ changed by the module.
 |------------------------|-----------------------------------------------------------------------------------------------|
 | `get_deployed_version` | The version of one component currently deployed on one environment (stage)                    |
 | `get_components`       | The components deployed on an environment and/or of a system, with their version, paginated  |
+| `find_deployments`     | The recorded deployments by system, component, environment, version, Jira issue, time and state, paginated: the deployment history |
 
-Both tools are read-only and only report what the Deployment Log knows: a version is only "deployed" once a
-**code** deployment of it has been reported as successful. Running, failed or cancelled deployments and
-configuration-only deployments do not change the deployed version.
+All tools are read-only and only report what the Deployment Log knows. For the current state
+(`get_deployed_version`, `get_components`), a version is only "deployed" once a **code** deployment of it has been
+reported as successful: running, failed or cancelled deployments and configuration-only deployments do not change the
+deployed version. `find_deployments` lists all recorded deployments, whatever their state.
 
 ### `get_deployed_version`
 
@@ -67,6 +69,52 @@ The result is a page `{items, total, offset, limit, nextOffset, source}`. Each i
 `get_deployed_version` without `source`. Items are ordered by system name, component name and environment staging
 order; while `nextOffset` is set, calling again with `offset = nextOffset` returns the next page.
 
+### `find_deployments`
+
+| Parameter       | Description                                                                                          |
+|-----------------|------------------------------------------------------------------------------------------------------|
+| `systemName`    | Only deployments of this system (name case-insensitive, or alias)                                    |
+| `componentName` | Only deployments of components with this name (exact); in all systems unless `systemName` is given  |
+| `environment`   | Only deployments on this environment (case-insensitive)                                               |
+| `version`       | Only deployments of this version (exact)                                                              |
+| `jiraIssue`     | Only deployments whose changelog contains this Jira issue, e.g. `JEAP-1234` (case-insensitive)        |
+| `from`          | Only deployments started at or after this time, ISO-8601 with offset, e.g. `2026-09-01T00:00:00+02:00` |
+| `to`            | Only deployments started before this time (exclusive), ISO-8601 with offset                            |
+| `state`         | Only deployments in this state: `STARTED` (still running), `SUCCESS`, `FAILURE`, `CANCELLED`           |
+| `offset`        | Number of entries to skip, `0`–`10000`, default `0`                                                   |
+| `limit`         | Maximum number of entries, `1`–`100`, default `20`                                                    |
+
+All parameters are optional, but at least one filter is required; the given filters are combined with AND. The
+filters are the ones of `GET /api/deployment-records`, with the name handling of the other tools (system aliases,
+case-insensitive environments) plus the `state`. An unknown system, component or environment is an error rather than
+an empty result.
+
+The result is a page `{items, total, offset, limit, nextOffset, source}` ordered newest first by start time, then by
+`deploymentId`. Each item:
+
+```json
+{
+  "deploymentId": "jme-order-service-ref-20261130-0912",
+  "systemName": "jme",
+  "componentName": "jme-order-service",
+  "environment": "REF",
+  "version": "1.42.0",
+  "state": "SUCCESS",
+  "undeployment": false,
+  "deploymentTypes": ["CODE"],
+  "startedAt": "2026-11-30T09:10:02.100+01:00",
+  "endedAt": "2026-11-30T09:12:44.512+01:00",
+  "startedBy": "jenkins-jme",
+  "jiraIssueKeys": ["JME-812", "JME-815"],
+  "comparedToVersion": "1.41.0"
+}
+```
+
+`startedBy` is who (usually which technical user) started the deployment, as reported by the pipeline; the tool
+offers no filter on it. Deployments recorded between two calls shift the following pages; to page through a stable
+result, pass `source.retrievedAt` of the first page as `to` in the following calls. Offsets are capped at 10000;
+narrow the filters, e.g. with `from` and `to`, to look further back.
+
 ### Errors
 
 A failed call is an MCP tool result with `isError: true` and a structured `{code, message}`. The message is meant
@@ -74,7 +122,7 @@ for the agent to correct its call, e.g. it lists the known environments or the c
 
 | Code                    | Meaning                                                                      |
 |-------------------------|------------------------------------------------------------------------------|
-| `INVALID_PARAMETER`     | A parameter is missing, blank, longer than 255 characters or out of range    |
+| `INVALID_PARAMETER`     | A parameter is missing, blank, longer than 255 characters, out of range, not a timestamp or not a Jira issue key, or a required filter is missing |
 | `SYSTEM_NOT_FOUND`      | No system with this name or alias                                            |
 | `COMPONENT_NOT_FOUND`   | No component with this name (in this system)                                 |
 | `AMBIGUOUS_COMPONENT`   | The component name exists in several systems; pass `systemName`              |
@@ -91,12 +139,14 @@ Missing deployments are therefore never errors (they are a `status`), and unknow
   valid bearer token are answered with `401` and a `WWW-Authenticate` header pointing to the protected resource
   metadata at `/.well-known/oauth-protected-resource`, from which an MCP client learns where to obtain a token.
   Issuer, signature, expiry and audience of the token are checked.
-- **Function authorization**: both tools require the semantic role `<system-name>_@deployment_#read`, where
+- **Function authorization**: all tools require the semantic role `<system-name>_@deployment_#read`, where
   `<system-name>` is `jeap.security.oauth2.resourceserver.system-name` of the instance. The module fails the
   startup if no system name is configured.
 - **Data authorization**: deliberately none per system. Like the REST read API, every caller with the role may
-  read the deployment state of all systems of the instance; the deployment state is not considered confidential
-  between the teams using an instance.
+  read the deployment state and history of all systems of the instance; they are not considered confidential
+  between the teams using an instance. `find_deployments` returns `startedBy`, which the REST read API exposes as
+  well; it is usually a technical user, but can name a person. The starter does not log tool parameters or results,
+  and there is no filter by `startedBy`.
 - The REST API (`/api/**`) keeps its HTTP basic authentication; a bearer token is not accepted there.
 
 ## Setting up an instance
@@ -148,8 +198,10 @@ The module contributes the following defaults with the lowest precedence; an ins
 | `spring.ai.mcp.server.capabilities.resource/prompt/completion` | `false` (only tools) |
 | `jeap.mcp.tools.get_deployed_version.timeout`       | `5s`            |
 | `jeap.mcp.tools.get_components.timeout`             | `10s`           |
+| `jeap.mcp.tools.find_deployments.timeout`           | `10s`           |
 | `jeap.mcp.limits.max-concurrent-calls`              | `4`             |
 | `jeap.mcp.tools.get_components.max-concurrent-calls` | `2`            |
+| `jeap.mcp.tools.find_deployments.max-concurrent-calls` | `2`          |
 | `jeap.deploymentlog.mcp.query-timeout-seconds`      | `4`             |
 
 `spring.ai.mcp.server.name` is also returned as `source.name`, so an organisation running several instances can
@@ -162,8 +214,9 @@ Every tool call holds a database connection while it runs, from the same pool
 (`spring.datasource.hikari.maximum-pool-size`, 10 by default) the REST API uses to record deployments. The defaults
 above therefore keep agents from taking up that pool:
 
-- At most 4 tool calls run at the same time per instance (2 of them `get_components`); further calls are rejected
-  immediately with `CAPACITY_EXCEEDED` and can be retried. Raise the limits only together with the pool size.
+- At most 4 tool calls run at the same time per instance (2 each of `get_components` and `find_deployments`);
+  further calls are rejected immediately with `CAPACITY_EXCEEDED` and can be retried. Raise the limits only together
+  with the pool size.
 - The queries of a tool call run with a transaction timeout of `jeap.deploymentlog.mcp.query-timeout-seconds`, which
   becomes the statement timeout: the database cancels a slow query itself, instead of letting it run on, holding
   its connection, after the starter has given up on the call at the tool timeout. Keep it below the tool timeouts.

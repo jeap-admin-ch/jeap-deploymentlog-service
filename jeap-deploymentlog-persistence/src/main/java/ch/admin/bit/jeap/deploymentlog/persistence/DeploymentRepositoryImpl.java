@@ -187,6 +187,9 @@ public class DeploymentRepositoryImpl implements DeploymentRepository {
         if (criteria.version() != null) {
             predicates.add(cb.equal(componentVersion.get("versionName"), criteria.version()));
         }
+        if (criteria.state() != null) {
+            predicates.add(cb.equal(root.get("state"), criteria.state()));
+        }
     }
 
     private static void addJiraPredicates(DeploymentSearchCriteria criteria, Root<Deployment> root,
@@ -209,11 +212,13 @@ public class DeploymentRepositoryImpl implements DeploymentRepository {
         Root<Deployment> correlatedDeployment = subquery.correlate(deployment);
         Join<Deployment, Changelog> changelog = correlatedDeployment.join("changelog", JoinType.INNER);
         SetJoin<Changelog, String> issueKey = changelog.joinSet("jiraIssueKeys", JoinType.INNER);
-        var normalizedIssueKey = cb.upper(cb.trim(issueKey));
         subquery.select(cb.literal(1));
+        // Stored keys are normalized (on write, and by migration V38 for older ones). Comparing the column itself
+        // lets the database use the index on issue_key and its column statistics; a function on the column would
+        // prevent both and make the planner misjudge rare keys. The prefix match cannot use the index anyway.
         Predicate issuePredicate = exact
-                ? cb.equal(normalizedIssueKey, value)
-                : cb.equal(cb.locate(normalizedIssueKey, value), 1);
+                ? cb.equal(issueKey, value)
+                : cb.equal(cb.locate(cb.upper(cb.trim(issueKey)), value), 1);
         subquery.where(issuePredicate);
         return cb.exists(subquery);
     }

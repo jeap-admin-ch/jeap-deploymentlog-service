@@ -14,6 +14,16 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `<system-name>_@deployment_#read`. Requires the instance to be a jEAP OAuth2 resource server; the REST API keeps
   HTTP basic auth. Default concurrency limits and a query timeout keep agent calls from taking up the database
   connection pool. See [docs/mcp.md](docs/mcp.md).
+- MCP tool `find_deployments`: searches the deployment history by system, component, environment, version, Jira
+  issue, time range and state, paginated newest first.
+
+### Changed
+
+- Searching deployments by Jira issue (`GET /api/deployment-records?jiraIssue=…`, `find_deployments`) uses an index
+  instead of checking every deployment. Migration V38 normalizes the Jira issue keys recorded before they were
+  normalized on write (trimmed, upper case; equivalent duplicates within a changelog are removed) and adds the
+  indexes on `changelog_jira_issue(issue_key)` and `deployment(changelog_id)`.
+- The deployment search accepts an optional state filter (`DeploymentSearchCriteria.state`).
 
 ## [16.31.0] - 2026-11-29
 

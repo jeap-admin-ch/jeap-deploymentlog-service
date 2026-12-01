@@ -1,11 +1,14 @@
 package ch.admin.bit.jeap.deploymentlog.mcp.tools;
 
+import ch.admin.bit.jeap.deploymentlog.domain.DeploymentState;
 import ch.admin.bit.jeap.mcp.McpToolException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionTimedOutException;
+
+import java.time.ZonedDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,7 +18,8 @@ import static org.mockito.Mockito.*;
 class DeploymentLogMcpToolsTest {
 
     private final DeploymentLogQueries queries = mock(DeploymentLogQueries.class);
-    private final DeploymentLogMcpTools tools = new DeploymentLogMcpTools(queries);
+    private final DeploymentHistoryQueries historyQueries = mock(DeploymentHistoryQueries.class);
+    private final DeploymentLogMcpTools tools = new DeploymentLogMcpTools(queries, historyQueries);
 
     @Test
     void getDeployedVersion_passesTrimmedNamesAndNoSystem() {
@@ -84,5 +88,51 @@ class DeploymentLogMcpToolsTest {
         assertThatThrownBy(() -> tools.getComponents(" ", null, true, 0, 10))
                 .isInstanceOfSatisfying(McpToolException.class, e -> assertThat(e.getCode()).isEqualTo("INVALID_PARAMETER"));
         verifyNoInteractions(queries);
+    }
+
+    @Test
+    void findDeployments_passesTheValidatedFilters_withTheDefaultPaging() {
+        tools.findDeployments(" jme ", "service", "dev", "1.2.3", "jeap-7486", "2026-09-01T00:00:00+02:00",
+                "2026-10-01T00:00:00+02:00", DeploymentState.SUCCESS, null, null);
+
+        verify(historyQueries).findDeployments(new DeploymentFilters("jme", "service", "dev", "1.2.3", "JEAP-7486",
+                        ZonedDateTime.parse("2026-09-01T00:00:00+02:00"), ZonedDateTime.parse("2026-10-01T00:00:00+02:00"),
+                        DeploymentState.SUCCESS),
+                0, DeploymentLogMcpTools.FIND_DEPLOYMENTS_DEFAULT_LIMIT);
+    }
+
+    @Test
+    void findDeployments_acceptsAnySingleFilter() {
+        tools.findDeployments(null, null, null, null, null, null, null, DeploymentState.FAILURE, 20, 5);
+
+        verify(historyQueries).findDeployments(new DeploymentFilters(null, null, null, null, null, null, null,
+                DeploymentState.FAILURE), 20, 5);
+    }
+
+    @Test
+    void findDeployments_rejectsInvalidCombinationsAndValues() {
+        assertInvalid(() -> tools.findDeployments(null, " ", null, null, null, null, null, null, null, null), "at least one filter");
+        assertInvalid(() -> tools.findDeployments(null, null, null, null, null, "2026-10-01T00:00:00+02:00",
+                "2026-10-01T00:00:00+02:00", null, null, null), "'from' must be before 'to'");
+        assertInvalid(() -> tools.findDeployments(null, null, null, null, "JEAP", null, null, null, null, null), "Jira issue key");
+        assertInvalid(() -> tools.findDeployments(null, null, null, null, null, "yesterday", null, null, null, null), "ISO-8601");
+        assertInvalid(() -> tools.findDeployments("jme", null, null, null, null, null, null, null, null, 101), "between 1 and 100");
+        assertInvalid(() -> tools.findDeployments("jme", null, null, null, null, null, null, null, 10_001, null), "Narrow the filters");
+        verifyNoInteractions(historyQueries);
+    }
+
+    @Test
+    void findDeployments_reportsAFailingDatabaseAsSourceUnavailable() {
+        when(historyQueries.findDeployments(any(), anyLong(), anyInt())).thenThrow(new DataAccessResourceFailureException("down"));
+
+        assertThatThrownBy(() -> tools.findDeployments("jme", null, null, null, null, null, null, null, null, null))
+                .isInstanceOfSatisfying(McpToolException.class, e -> assertThat(e.getCode()).isEqualTo("SOURCE_UNAVAILABLE"));
+    }
+
+    private static void assertInvalid(Runnable call, String messagePart) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(McpToolException.class, e -> {
+            assertThat(e.getCode()).isEqualTo("INVALID_PARAMETER");
+            assertThat(e.getMessage()).contains(messagePart);
+        });
     }
 }

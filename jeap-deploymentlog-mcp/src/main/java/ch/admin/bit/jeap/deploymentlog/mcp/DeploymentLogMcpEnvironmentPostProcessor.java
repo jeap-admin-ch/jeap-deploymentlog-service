@@ -22,9 +22,10 @@ public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPost
 
     private static final String INSTRUCTIONS = """
             Deployment Log: records which version of which component (microservice) of which system is deployed on \
-            which environment (stage). Use get_deployed_version for the version of one component on one environment, \
-            and get_components to list the components deployed on an environment or of a system. Only successfully \
-            completed code deployments change the deployed version.""";
+            which environment (stage), and the history of all deployments. Use get_deployed_version for the version \
+            of one component on one environment, get_components to list the components deployed on an environment or \
+            of a system, and find_deployments to search the deployments, e.g. the history of a component or the \
+            deployments of a Jira issue. Only successfully completed code deployments change the deployed version.""";
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
@@ -52,10 +53,12 @@ public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPost
         defaults.put("spring.ai.mcp.server.capabilities.completion", "false");
         defaults.put("jeap.mcp.tools.get_deployed_version.timeout", "5s");
         defaults.put("jeap.mcp.tools.get_components.timeout", "10s");
+        defaults.put("jeap.mcp.tools.find_deployments.timeout", "10s");
         // Each tool call holds a database connection; stay well below the connection pool (10 by default) shared
         // with the REST API recording the deployments
         defaults.put("jeap.mcp.limits.max-concurrent-calls", "4");
         defaults.put("jeap.mcp.tools.get_components.max-concurrent-calls", "2");
+        defaults.put("jeap.mcp.tools.find_deployments.max-concurrent-calls", "2");
         // Below the tool timeouts, so the database cancels a slow query before the starter gives up on the call
         defaults.put("jeap.deploymentlog.mcp.query-timeout-seconds", "4");
         return defaults;

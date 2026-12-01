@@ -20,7 +20,7 @@ class DeploymentLogMcpEnvironmentPostProcessorTest {
         assertThat(environment.getProperty("spring.ai.mcp.server.protocol")).isEqualTo("STATELESS");
         assertThat(environment.getProperty("spring.ai.mcp.server.stateless.mcp-endpoint")).isEqualTo("/mcp");
         assertThat(environment.getProperty("spring.ai.mcp.server.name")).isEqualTo("deploymentlog");
-        assertThat(environment.getProperty("spring.ai.mcp.server.instructions")).contains("get_deployed_version", "get_components");
+        assertThat(environment.getProperty("spring.ai.mcp.server.instructions")).contains("get_deployed_version", "get_components", "find_deployments");
         assertThat(environment.getProperty("jeap.mcp.tools.get_deployed_version.timeout")).isEqualTo("5s");
     }
 
@@ -32,6 +32,8 @@ class DeploymentLogMcpEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty("jeap.mcp.limits.max-concurrent-calls", Integer.class)).isEqualTo(4);
         assertThat(environment.getProperty("jeap.mcp.tools.get_components.max-concurrent-calls", Integer.class)).isEqualTo(2);
+        assertThat(environment.getProperty("jeap.mcp.tools.find_deployments.max-concurrent-calls", Integer.class)).isEqualTo(2);
+        assertThat(environment.getProperty("jeap.mcp.tools.find_deployments.timeout")).isEqualTo("10s");
         assertThat(environment.getProperty("jeap.deploymentlog.mcp.query-timeout-seconds", Integer.class))
                 .as("below the shortest tool timeout of 5s").isEqualTo(4);
     }

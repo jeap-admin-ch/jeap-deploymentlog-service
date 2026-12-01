@@ -15,6 +15,7 @@ import ch.admin.bit.jeap.mcp.test.McpTestClient;
 import ch.admin.bit.jeap.mcp.test.McpTestSupportConfiguration;
 import ch.admin.bit.jeap.mcp.test.McpTestTokens;
 import io.modelcontextprotocol.spec.McpSchema;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,6 +41,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -65,6 +67,7 @@ class DeploymentLogMcpToolsIT {
     private static final String READ_ROLE = "testsystem_@deployment_#read";
     private static final String BASIC_WRITE = basicAuth("write:secret");
     private static final String BASIC_READ = basicAuth("read:secret");
+    private static final Random RANDOM = new Random();
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -90,7 +93,7 @@ class DeploymentLogMcpToolsIT {
             Map<String, McpSchema.Tool> tools = new HashMap<>();
             client.listTools().forEach(tool -> tools.put(tool.name(), tool));
 
-            assertThat(tools).containsOnlyKeys("get_deployed_version", "get_components");
+            assertThat(tools).containsOnlyKeys("get_deployed_version", "get_components", "find_deployments");
             McpSchema.Tool getDeployedVersion = tools.get("get_deployed_version");
             assertThat(schemaProperties(getDeployedVersion)).containsOnlyKeys("componentName", "environment", "systemName");
             assertThat(requiredParameters(getDeployedVersion)).containsExactlyInAnyOrder("componentName", "environment");
@@ -100,6 +103,14 @@ class DeploymentLogMcpToolsIT {
                     .containsOnlyKeys("environment", "systemName", "includeUndeployed", "offset", "limit");
             assertThat(requiredParameters(getComponents)).isEmpty();
             assertThat(getComponents.annotations().readOnlyHint()).isTrue();
+            McpSchema.Tool findDeployments = tools.get("find_deployments");
+            assertThat(schemaProperties(findDeployments)).containsOnlyKeys("systemName", "componentName", "environment",
+                    "version", "jiraIssue", "from", "to", "state", "offset", "limit");
+            assertThat(requiredParameters(findDeployments)).isEmpty();
+            assertThat(((Map<?, ?>) schemaProperties(findDeployments).get("state")).get("enum"))
+                    .as("agents see the allowed states").asInstanceOf(InstanceOfAssertFactories.LIST)
+                    .containsExactlyInAnyOrder("STARTED", "SUCCESS", "FAILURE", "CANCELLED");
+            assertThat(findDeployments.annotations().readOnlyHint()).isTrue();
         }
     }
 
@@ -154,6 +165,35 @@ class DeploymentLogMcpToolsIT {
     }
 
     @Test
+    void findDeployments_returnsTheHistoryOfAComponent_andTheDeploymentsOfAJiraIssue() {
+        String system = uniqueName("system");
+        String issue = "MCPIT-" + (1 + RANDOM.nextInt(1_000_000));
+        String first = deploy(system, "service", "DEV", "1.0.0", DeploymentState.SUCCESS, issue);
+        String second = deploy(system, "service", "REF", "1.0.0", DeploymentState.SUCCESS, issue);
+        String failed = deploy(system, "service", "DEV", "1.1.0", DeploymentState.FAILURE, "OTHER-1");
+        String running = deploy(system, "other", "DEV", "2.0.0", DeploymentState.STARTED, issue);
+
+        JsonNode history = callSuccessfully("find_deployments", Map.of("systemName", system, "componentName", "service", "limit", 2));
+        JsonNode byIssue = callSuccessfully("find_deployments", Map.of("jiraIssue", issue.toLowerCase()));
+        JsonNode successfulOnDev = callSuccessfully("find_deployments",
+                Map.of("systemName", system, "environment", "dev", "state", "SUCCESS"));
+
+        assertThat(ids(history)).as("newest first").containsExactly(failed, second);
+        assertThat(history.get("total").asLong()).isEqualTo(3);
+        assertThat(history.get("nextOffset").asLong()).isEqualTo(2);
+        JsonNode newest = history.get("items").get(0);
+        assertThat(newest.get("version").asString()).isEqualTo("1.1.0");
+        assertThat(newest.get("environment").asString()).isEqualTo("DEV");
+        assertThat(newest.get("state").asString()).isEqualTo("FAILURE");
+        assertThat(newest.get("jiraIssueKeys").valueStream().map(JsonNode::asString).toList()).containsExactly("OTHER-1");
+        assertThat(newest.get("startedBy").asString()).isEqualTo("user");
+        assertThat(ZonedDateTime.parse(newest.get("startedAt").asString())).isNotNull();
+        assertThat(ids(byIssue)).containsExactly(running, second, first);
+        assertThat(ids(successfulOnDev)).containsExactly(first);
+        assertThat(byIssue.get("source").get("name").asString()).isEqualTo("deploymentlog");
+    }
+
+    @Test
     void requestWithoutToken_isRejectedWithAnOAuthChallenge() throws Exception {
         HttpResponse<String> response = initialize(null);
 
@@ -178,6 +218,8 @@ class DeploymentLogMcpToolsIT {
                 assertThat(client.call("get_deployed_version", Map.of("componentName", "x", "environment", "DEV")).errorCode())
                         .as(roles).isEqualTo("FORBIDDEN");
                 assertThat(client.call("get_components", Map.of("environment", "DEV")).errorCode())
+                        .as(roles).isEqualTo("FORBIDDEN");
+                assertThat(client.call("find_deployments", Map.of("environment", "DEV")).errorCode())
                         .as(roles).isEqualTo("FORBIDDEN");
             }
         }
@@ -211,10 +253,12 @@ class DeploymentLogMcpToolsIT {
     void protectiveDefaults_reachTheStarter_andTheQueryTransactions() throws NoSuchMethodException {
         assertThat(mcpProperties.getLimits().getMaxConcurrentCalls()).isEqualTo(4);
         assertThat(mcpProperties.getTools().get("get_components").getMaxConcurrentCalls()).isEqualTo(2);
+        assertThat(mcpProperties.getTools().get("find_deployments").getMaxConcurrentCalls()).isEqualTo(2);
         for (Method query : List.of(
+                DeploymentHistoryQueries.class.getMethod("findDeployments", DeploymentFilters.class, long.class, int.class),
                 DeploymentLogQueries.class.getMethod("getDeployedVersion", String.class, String.class, String.class),
                 DeploymentLogQueries.class.getMethod("getComponents", String.class, String.class, boolean.class, long.class, int.class))) {
-            assertThat(transactionAttributeSource.getTransactionAttribute(query, DeploymentLogQueries.class).getTimeout())
+            assertThat(transactionAttributeSource.getTransactionAttribute(query, query.getDeclaringClass()).getTimeout())
                     .as("%s: timeout placeholder resolved", query.getName()).isEqualTo(4);
         }
     }
@@ -267,13 +311,22 @@ class DeploymentLogMcpToolsIT {
         return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    private static List<String> ids(JsonNode page) {
+        return page.get("items").valueStream().map(item -> item.get("deploymentId").asString()).toList();
+    }
+
     private String deploy(String system, String component, String environment, String version, DeploymentState state) {
+        return deploy(system, component, environment, version, state, "PROJ-1");
+    }
+
+    private String deploy(String system, String component, String environment, String version, DeploymentState state,
+                          String jiraIssueKey) {
         String externalId = UUID.randomUUID().toString();
         try {
             mockMvc.perform(put("/api/deployment/{externalId}", externalId)
                             .contentType(MediaType.APPLICATION_JSON)
                             .header("Authorization", BASIC_WRITE)
-                            .content(objectMapper.writeValueAsString(deployment(system, component, environment, version))))
+                            .content(objectMapper.writeValueAsString(deployment(system, component, environment, version, jiraIssueKey))))
                     .andExpect(status().is2xxSuccessful());
             if (state != DeploymentState.STARTED) {
                 DeploymentUpdateStateDto stateDto = new DeploymentUpdateStateDto();
@@ -293,7 +346,8 @@ class DeploymentLogMcpToolsIT {
         return externalId;
     }
 
-    private static DeploymentCreateDto deployment(String system, String component, String environment, String version) {
+    private static DeploymentCreateDto deployment(String system, String component, String environment, String version,
+                                                  String jiraIssueKey) {
         ComponentVersionCreateDto componentVersion = new ComponentVersionCreateDto();
         componentVersion.setSystemName(system);
         componentVersion.setComponentName(component);
@@ -305,7 +359,7 @@ class DeploymentLogMcpToolsIT {
 
         ChangelogDto changelog = new ChangelogDto();
         changelog.setComment("comment");
-        changelog.setJiraIssueKeys(Set.of("PROJ-1"));
+        changelog.setJiraIssueKeys(Set.of(jiraIssueKey));
 
         DeploymentCreateDto deployment = new DeploymentCreateDto();
         deployment.setEnvironmentName(environment);

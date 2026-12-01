@@ -94,6 +94,18 @@ public class NameResolver {
         return components.getFirst();
     }
 
+    /**
+     * The name of a component that exists in at least one system. Unlike {@link #component(String)}, a name used in
+     * several systems is fine, e.g. for a search over all of them.
+     */
+    public String componentName(String name) {
+        if (componentRepository.findByName(name).isEmpty()) {
+            throw new McpToolException(COMPONENT_NOT_FOUND, ("No component named '%s' (component names are "
+                    + "case-sensitive). Pass systemName to see the components of a system.").formatted(name));
+        }
+        return name;
+    }
+
     private static Optional<Environment> uniqueIgnoringCase(List<Environment> environments, String name) {
         List<Environment> matches = environments.stream()
                 .filter(environment -> environment.getName().equalsIgnoreCase(name))

@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.deploymentlog.mcp.tools;
 
+import ch.admin.bit.jeap.deploymentlog.domain.DeploymentState;
 import ch.admin.bit.jeap.mcp.McpErrorCode;
 import ch.admin.bit.jeap.mcp.McpToolException;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +19,7 @@ import java.util.function.Supplier;
 import static ch.admin.bit.jeap.deploymentlog.mcp.tools.ToolErrorCodes.SOURCE_UNAVAILABLE;
 
 /**
- * MCP tools reading the current deployment state from the Deployment Log.
+ * MCP tools reading the current deployment state and the deployment history from the Deployment Log.
  * <p>
  * Function authorization: the semantic role {@code <system-name>_@deployment_#read}. There is deliberately no data
  * authorization per system: like the REST read API, every caller with the role may read the deployment state of all
@@ -32,9 +33,13 @@ public class DeploymentLogMcpTools {
 
     public static final String GET_DEPLOYED_VERSION = "get_deployed_version";
     public static final String GET_COMPONENTS = "get_components";
+    public static final String FIND_DEPLOYMENTS = "find_deployments";
 
     static final int GET_COMPONENTS_DEFAULT_LIMIT = 100;
     static final int GET_COMPONENTS_MAX_LIMIT = 500;
+    static final int FIND_DEPLOYMENTS_DEFAULT_LIMIT = 20;
+    static final int FIND_DEPLOYMENTS_MAX_LIMIT = 100;
+    static final long FIND_DEPLOYMENTS_MAX_OFFSET = 10_000;
 
     private static final String ENVIRONMENT_DESCRIPTION = """
             Name of the environment (stage), for example DEV, REF, ABN or PROD. Matched case-insensitively.""";
@@ -42,6 +47,7 @@ public class DeploymentLogMcpTools {
             Name or alias of the system. System names are matched case-insensitively, aliases exactly.""";
 
     private final DeploymentLogQueries queries;
+    private final DeploymentHistoryQueries historyQueries;
 
     @McpTool(name = GET_DEPLOYED_VERSION, title = "Get deployed version",
             description = """
@@ -102,6 +108,70 @@ public class DeploymentLogMcpTools {
         int maxEntries = ToolParameters.limit(limit, GET_COMPONENTS_DEFAULT_LIMIT, GET_COMPONENTS_MAX_LIMIT);
         return fromSource(() -> queries.getComponents(environmentName, system, Boolean.TRUE.equals(includeUndeployed),
                 firstEntry, maxEntries));
+    }
+
+    @McpTool(name = FIND_DEPLOYMENTS, title = "Find deployments",
+            description = """
+                    Searches the recorded deployments and undeployments of components (microservices) by system, \
+                    component, environment (stage), version, Jira issue, time range and state, and so returns the \
+                    deployment history, e.g. of a component on an environment or of a Jira issue across all \
+                    environments. All given filters must match; at least one is required. Each entry has its \
+                    version, environment, state, start and end time and the Jira issues of its changelog. Entries \
+                    are ordered newest first by start time, then by deploymentId. The result is paginated: total \
+                    is the number of all matching entries; while nextOffset is set, call again with \
+                    offset=nextOffset. To keep the pages stable while new deployments are recorded, pass \
+                    source.retrievedAt of the first page as 'to' in the following calls.""",
+            annotations = @McpTool.McpAnnotations(title = "Find deployments", readOnlyHint = true,
+                    destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    public ResultPage<FoundDeployment> findDeployments(
+            @McpToolParam(required = false, description = SYSTEM_NAME_DESCRIPTION)
+            String systemName,
+            @McpToolParam(required = false, description = "Name of the component (microservice). Matched exactly, case-sensitive.")
+            String componentName,
+            @McpToolParam(required = false, description = ENVIRONMENT_DESCRIPTION)
+            String environment,
+            @McpToolParam(required = false, description = "Version of the component, matched exactly, e.g. 1.42.0.")
+            String version,
+            @McpToolParam(required = false, description = """
+                    Jira issue key, e.g. JEAP-1234 (case-insensitive). Matches the deployments whose changelog \
+                    contains the issue.""")
+            String jiraIssue,
+            @McpToolParam(required = false, description = """
+                    Only deployments started at or after this time. ISO-8601 timestamp with offset, e.g. \
+                    2026-09-01T00:00:00+02:00.""")
+            String from,
+            @McpToolParam(required = false, description = """
+                    Only deployments started before this time (exclusive). ISO-8601 timestamp with offset, e.g. \
+                    2026-10-01T00:00:00+02:00.""")
+            String to,
+            @McpToolParam(required = false, description = """
+                    Only deployments in this state: STARTED (still running), SUCCESS, FAILURE or CANCELLED.""")
+            DeploymentState state,
+            @McpToolParam(required = false, description = "Number of entries to skip, at most "
+                    + FIND_DEPLOYMENTS_MAX_OFFSET + ". Default 0.")
+            Integer offset,
+            @McpToolParam(required = false, description = "Maximum number of entries to return, 1 to "
+                    + FIND_DEPLOYMENTS_MAX_LIMIT + ". Default " + FIND_DEPLOYMENTS_DEFAULT_LIMIT + ".")
+            Integer limit) {
+        DeploymentFilters filters = new DeploymentFilters(
+                ToolParameters.optionalName("systemName", systemName),
+                ToolParameters.optionalName("componentName", componentName),
+                ToolParameters.optionalName("environment", environment),
+                ToolParameters.optionalName("version", version),
+                ToolParameters.jiraIssueKey("jiraIssue", jiraIssue),
+                ToolParameters.timestamp("from", from),
+                ToolParameters.timestamp("to", to),
+                state);
+        if (filters.isEmpty()) {
+            throw ToolParameters.invalid("Pass at least one filter: systemName, componentName, environment, version, "
+                    + "jiraIssue, from, to or state.");
+        }
+        if (filters.from() != null && filters.to() != null && !filters.from().isBefore(filters.to())) {
+            throw ToolParameters.invalid("Parameter 'from' must be before 'to'.");
+        }
+        long firstEntry = ToolParameters.offset(offset, FIND_DEPLOYMENTS_MAX_OFFSET);
+        int maxEntries = ToolParameters.limit(limit, FIND_DEPLOYMENTS_DEFAULT_LIMIT, FIND_DEPLOYMENTS_MAX_LIMIT);
+        return fromSource(() -> historyQueries.findDeployments(filters, firstEntry, maxEntries));
     }
 
     /**

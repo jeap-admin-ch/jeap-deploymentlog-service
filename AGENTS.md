@@ -59,7 +59,8 @@ Seven Maven modules in a clean-architecture layering (depend downward):
 - **`jeap-deploymentlog-service-instance`** (→ web) — Packaging-only module (`pom.xml` with a single dependency, no
   source).
 - **`jeap-deploymentlog-mcp`** (→ domain; web only in test scope) — **Opt-in** MCP server (`jeap-spring-boot-mcp-starter`)
-  with the read-only tools `get_deployed_version` and `get_components`; instances add it next to `-web`. Kept out of
+  with the read-only tools `get_deployed_version`, `get_components` and `find_deployments` (on top of the REST
+  deployment search, `DeploymentService.searchDeployments`); instances add it next to `-web`. Kept out of
   `-web` and `-service-instance` because the starter fails the startup unless the instance is a jEAP OAuth2 resource
   server, while the REST API stays on HTTP Basic auth. Tools require the semantic role `<system-name>_@deployment_#read`
   (startup fails without `jeap.security.oauth2.resourceserver.system-name`); no per-system data authorization by
@@ -70,6 +71,10 @@ Seven Maven modules in a clean-architecture layering (depend downward):
   component lookup with agent-friendly errors), `ToolParameters`, `ResultPage` (offset paging), `SourceProvider`.
   Business errors are `McpToolException` codes (`ToolErrorCodes`); DB failures map to `SOURCE_UNAVAILABLE`, query
   timeouts to `TIMEOUT`. Default concurrency limits stay below the Hikari pool (10). See `docs/mcp.md`.
+
+Stored Jira issue keys are normalized (trimmed, upper case) on write and, for older rows, by migration V38; the
+deployment search compares `issue_key = ?` so the index on `changelog_jira_issue(issue_key)` and the column statistics
+apply. Don't wrap the column in `upper(trim(...))` in new queries on it.
 
 This service is **request-driven only** — it does *not* use jEAP messaging/Kafka/inbox/outbox/error-handling. Asynchrony
 is plain Spring `@Async` + ShedLock + an in-process `DocgenLocks` mutex keyed by system name.

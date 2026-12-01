@@ -90,6 +90,67 @@ class DeploymentRepositoryImplTest {
         assertThat(unfilteredPage.getContent()).hasSize(1);
     }
 
+    @Test
+    void search_filtersByState_andMatchesTheStoredIssueKeyExactly() {
+        ZonedDateTime startedAt = ZonedDateTime.parse("2026-11-01T10:00:00+01:00");
+        Environment dev = environmentRepository.save(new Environment("DEV"));
+        Component component = componentRepository.save(new Component("stateful", systemRepository.save(new System("STATE-SYSTEM"))));
+        Deployment succeeded = deploymentRepository.save(deployment("succeeded", startedAt, dev, component, Set.of("JEAP-7486")));
+        succeeded.success(startedAt.plusMinutes(1), "ok");
+        Deployment failed = deploymentRepository.save(deployment("failed", startedAt.plusMinutes(2), dev, component, Set.of("JEAP-7486")));
+        failed.failed(startedAt.plusMinutes(3), "broken");
+        deploymentRepository.save(deployment("running", startedAt.plusMinutes(4), dev, component, Set.of("JEAP-7486", "JEAP-74860")));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(search(new DeploymentSearchCriteria(null, null, null, null, "stateful", null, null, null, DeploymentState.SUCCESS)))
+                .containsExactly("succeeded");
+        assertThat(search(new DeploymentSearchCriteria(null, null, null, null, "stateful", null, null, null, DeploymentState.FAILURE)))
+                .containsExactly("failed");
+        assertThat(search(new DeploymentSearchCriteria(null, null, null, null, null, null, null, "JEAP-7486", null)))
+                .as("newest first; JEAP-74860 is another issue").containsExactly("running", "failed", "succeeded");
+        assertThat(search(new DeploymentSearchCriteria(null, null, null, null, null, null, null, "JEAP-74860", null)))
+                .containsExactly("running");
+    }
+
+    @Test
+    void search_withAnOffsetAndLimit_keepsTheNewestFirstOrderWithTheExternalIdAsTieBreaker() {
+        ZonedDateTime startedAt = ZonedDateTime.parse("2026-11-02T10:00:00+01:00");
+        Environment dev = environmentRepository.save(new Environment("DEV"));
+        Component component = componentRepository.save(new Component("paged", systemRepository.save(new System("PAGED-SYSTEM"))));
+        deploymentRepository.save(deployment("c", startedAt, dev, component, Set.of()));
+        deploymentRepository.save(deployment("a", startedAt, dev, component, Set.of()));
+        deploymentRepository.save(deployment("b", startedAt, dev, component, Set.of()));
+        deploymentRepository.save(deployment("newest", startedAt.plusMinutes(1), dev, component, Set.of()));
+        entityManager.flush();
+        Sort newestFirst = Sort.by(Sort.Order.desc("startedAt"), Sort.Order.asc("externalId"));
+        DeploymentSearchCriteria criteria = new DeploymentSearchCriteria(null, null, null, null, "paged", null, null, null);
+
+        var page = deploymentRepository.search(criteria, new OffsetLimitPageRequest(1, 2, newestFirst));
+
+        assertThat(page.getContent()).extracting(Deployment::getExternalId).containsExactly("a", "b");
+        assertThat(page.getTotalElements()).isEqualTo(4);
+    }
+
+    private List<String> search(DeploymentSearchCriteria criteria) {
+        return deploymentRepository.search(criteria, new OffsetLimitPageRequest(0, 10,
+                        Sort.by(Sort.Order.desc("startedAt"), Sort.Order.asc("externalId"))))
+                .map(Deployment::getExternalId).getContent();
+    }
+
+    private static Deployment deployment(String externalId, ZonedDateTime startedAt, Environment environment,
+                                         Component component, Set<String> jiraIssueKeys) {
+        return Deployment.builder()
+                .externalId(externalId)
+                .startedAt(startedAt)
+                .startedBy("pipeline")
+                .environment(environment)
+                .componentVersion(componentVersion(component, "1.0." + externalId.length()))
+                .changelog(Changelog.builder().jiraIssueKeys(jiraIssueKeys).build())
+                .sequence(DeploymentSequence.NEW)
+                .build();
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {2, 8})
     void search_loadsCompletePageWithConstantQueryCount(int pageSize) {
