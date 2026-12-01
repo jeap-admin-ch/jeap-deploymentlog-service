@@ -2,8 +2,8 @@ package ch.admin.bit.jeap.deploymentlog.mcp.tools;
 
 /**
  * Stable business error codes of the Deployment Log MCP tools, returned in the {@code code} of a failed tool call.
- * The generic codes of the jEAP MCP starter ({@code FORBIDDEN}, {@code TIMEOUT}, {@code INTERNAL_ERROR}, ...) can
- * occur in addition.
+ * The generic codes of the jEAP MCP starter ({@code TIMEOUT}, {@code CAPACITY_EXCEEDED}, {@code INTERNAL_ERROR}, ...)
+ * can occur in addition.
  */
 public final class ToolErrorCodes {
 

@@ -249,7 +249,7 @@ see [Operations](operations.md).
 - **Remedy change links** — set `jeap.deploymentlog.documentation-generator.config.remedy-change-link-root-url`
   to turn the `remedyChangeId` of a deployment into a link on the generated page.
 - **MCP server for AI agents** — add `jeap-deploymentlog-mcp` to let agents read the deployed versions via
-  the Model Context Protocol. It requires the instance to be configured as a jEAP OAuth2 resource server, see
+  the Model Context Protocol. The MCP endpoint is open (no authentication) and needs no further configuration, see
   [MCP Server](mcp.md).
 
 ## Related

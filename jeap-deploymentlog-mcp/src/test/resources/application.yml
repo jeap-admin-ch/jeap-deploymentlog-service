@@ -2,7 +2,7 @@ spring:
   application:
     name: deploymentlog-mcp-test
   autoconfigure:
-    # Test the real authentication instead of the permit-all chain of the jEAP security test starter
+    # Test the real security filter chains instead of the permit-all chain of the jEAP security test starter
     exclude: ch.admin.bit.jeap.security.test.resource.configuration.PermitAllWebSecurityConfiguration
   datasource:
     driver-class-name: org.h2.Driver
@@ -17,16 +17,8 @@ spring:
     database: h2
     database-platform: org.hibernate.dialect.H2Dialect
 
+# Deliberately no jeap.security.oauth2.resourceserver: the MCP endpoint is open and needs no authorization server
 jeap:
-  security:
-    oauth2:
-      resourceserver:
-        system-name: testsystem
-        authorization-server:
-          issuer: http://localhost/auth
-  mcp:
-    security:
-      resource-uri: http://localhost/mcp
   deploymentlog:
     documentation:
       root-url: "https://confluence.ch"

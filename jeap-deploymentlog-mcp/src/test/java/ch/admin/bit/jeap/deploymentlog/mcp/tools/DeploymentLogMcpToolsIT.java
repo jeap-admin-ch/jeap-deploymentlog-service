@@ -12,19 +12,17 @@ import ch.admin.bit.jeap.deploymentlog.web.api.dto.DeploymentCreateDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.dto.DeploymentUpdateStateDto;
 import ch.admin.bit.jeap.mcp.config.McpProperties;
 import ch.admin.bit.jeap.mcp.test.McpTestClient;
-import ch.admin.bit.jeap.mcp.test.McpTestSupportConfiguration;
-import ch.admin.bit.jeap.mcp.test.McpTestTokens;
+import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.util.TestSocketUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.interceptor.TransactionAttributeSource;
 import tools.jackson.databind.JsonNode;
@@ -36,6 +34,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Base64;
 import java.util.HashMap;
@@ -52,32 +51,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Tests what only the assembled application shows: the published tools and their schemas, the security of the MCP
- * endpoint (token validation, OAuth challenge and metadata, the semantic role), reading real data inside the tool
- * call, the error contract of the starter, and the Basic-auth REST API next to the MCP endpoint. The tool logic itself
- * (lookups, statuses, paging, parameter validation, errors) is covered by unit tests.
+ * Tests what only the assembled application shows: the published tools and their schemas, the open MCP endpoint
+ * (anonymous calls, no OAuth discovery) of an instance that is no OAuth2 resource server, reading real data inside the
+ * tool call, the error contract of the starter, and the Basic-auth REST API next to the MCP endpoint. The tool logic
+ * itself (lookups, statuses, paging, parameter validation, errors) is covered by unit tests.
  */
-@SpringBootTest(classes = DeploymentLogApplication.class, webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
+@SpringBootTest(classes = DeploymentLogApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-@Import(McpTestSupportConfiguration.class)
 class DeploymentLogMcpToolsIT {
 
-    private static final int PORT = TestSocketUtils.findAvailableTcpPort();
-    private static final String BASE_URL = "http://localhost:" + PORT;
-    private static final String READ_ROLE = "testsystem_@deployment_#read";
     private static final String BASIC_WRITE = basicAuth("write:secret");
     private static final String BASIC_READ = basicAuth("read:secret");
     private static final Random RANDOM = new Random();
 
-    @DynamicPropertySource
-    static void properties(DynamicPropertyRegistry registry) {
-        registry.add("server.port", () -> PORT);
-        registry.add("jeap.security.oauth2.resourceserver.authorization-server.jwk-set-uri",
-                () -> BASE_URL + "/mcp-test-jwks/jwks.json");
-    }
-
-    @Autowired
-    private McpTestTokens tokens;
+    @LocalServerPort
+    private int port;
     @Autowired
     private MockMvc mockMvc;
     @Autowired
@@ -88,10 +76,10 @@ class DeploymentLogMcpToolsIT {
     private TransactionAttributeSource transactionAttributeSource;
 
     @Test
-    void listTools_publishesBothToolsAsReadOnly_withTheirRequiredParameters() {
-        try (McpTestClient client = connect()) {
+    void listTools_publishesTheToolsAsReadOnly_withTheirRequiredParameters() {
+        try (McpSyncClient client = connectAnonymously()) {
             Map<String, McpSchema.Tool> tools = new HashMap<>();
-            client.listTools().forEach(tool -> tools.put(tool.name(), tool));
+            client.listTools().tools().forEach(tool -> tools.put(tool.name(), tool));
 
             assertThat(tools).containsOnlyKeys("get_deployed_version", "get_components", "find_deployments");
             McpSchema.Tool getDeployedVersion = tools.get("get_deployed_version");
@@ -194,63 +182,37 @@ class DeploymentLogMcpToolsIT {
     }
 
     @Test
-    void requestWithoutToken_isRejectedWithAnOAuthChallenge() throws Exception {
-        HttpResponse<String> response = initialize(null);
-
-        assertThat(response.statusCode()).isEqualTo(401);
-        assertThat(response.headers().firstValue("WWW-Authenticate")).hasValueSatisfying(challenge -> assertThat(challenge)
-                .contains("resource_metadata=").contains("/.well-known/oauth-protected-resource"));
-    }
-
-    @Test
-    void invalidTokens_areRejected() throws Exception {
-        assertThat(initialize(tokens.expired(READ_ROLE)).statusCode()).isEqualTo(401);
-        assertThat(initialize(tokens.forAudience("another-service", READ_ROLE)).statusCode()).isEqualTo(401);
-        assertThat(initialize(tokens.fromUnknownIssuer(READ_ROLE)).statusCode()).isEqualTo(401);
-        assertThat(initialize(tokens.signedByUnknownKey(READ_ROLE)).statusCode()).isEqualTo(401);
-        assertThat(initialize(tokens.withRoles(READ_ROLE)).statusCode()).isEqualTo(200);
-    }
-
-    @Test
-    void callerWithoutTheSemanticReadRole_isForbidden() {
-        for (String roles : List.of("testsystem_@deployment_#write", "othersystem_@deployment_#read", "deploymentlog-read")) {
-            try (McpTestClient client = McpTestClient.connect(BASE_URL, "/mcp", tokens.withRoles(roles))) {
-                assertThat(client.call("get_deployed_version", Map.of("componentName", "x", "environment", "DEV")).errorCode())
-                        .as(roles).isEqualTo("FORBIDDEN");
-                assertThat(client.call("get_components", Map.of("environment", "DEV")).errorCode())
-                        .as(roles).isEqualTo("FORBIDDEN");
-                assertThat(client.call("find_deployments", Map.of("environment", "DEV")).errorCode())
-                        .as(roles).isEqualTo("FORBIDDEN");
-            }
-        }
-    }
-
-    @Test
-    void protectedResourceMetadata_isPublishedWithoutAuthentication() throws Exception {
-        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + "/.well-known/oauth-protected-resource")).GET().build(), HttpResponse.BodyHandlers.ofString());
+    void mcpEndpoint_isOpen_withoutAnyCredentials() throws Exception {
+        HttpResponse<String> response = initializeAnonymously();
 
         assertThat(response.statusCode()).isEqualTo(200);
-        JsonNode metadata = objectMapper.readTree(response.body());
-        assertThat(metadata.get("resource").asString()).isEqualTo("http://localhost/mcp");
-        assertThat(metadata.get("authorization_servers").get(0).asString()).isEqualTo("http://localhost/auth");
+        assertThat(response.headers().firstValue("WWW-Authenticate")).as("no OAuth challenge").isEmpty();
+        assertThat(response.body()).contains("\"name\":\"deploymentlog\"");
     }
 
     @Test
-    void restApi_keepsUsingBasicAuth_nextToTheMcpEndpoint() throws Exception {
+    void noOAuthProtectedResourceMetadata_isPublished() throws Exception {
+        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl() + "/.well-known/oauth-protected-resource")).GET().build(), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).as("MCP clients must not start an OAuth flow").isEqualTo(404);
+    }
+
+    @Test
+    void restApi_keepsRequiringBasicAuth_nextToTheOpenMcpEndpoint() throws Exception {
         String system = uniqueName("system");
         deploy(system, "service", "DEV", "4.2.0", DeploymentState.SUCCESS);
 
         mockMvc.perform(get("/api/system/{system}/component/service/currentVersion/DEV", system).header("Authorization", BASIC_READ))
                 .andExpect(status().isOk())
                 .andExpect(content().string("4.2.0"));
-        mockMvc.perform(get("/api/system/{system}/component/service/currentVersion/DEV", system)
-                        .header("Authorization", "Bearer " + tokens.withRoles(READ_ROLE)))
+        mockMvc.perform(get("/api/system/{system}/component/service/currentVersion/DEV", system))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     void protectiveDefaults_reachTheStarter_andTheQueryTransactions() throws NoSuchMethodException {
+        assertThat(mcpProperties.getSecurity().isAnonymousAccess()).isTrue();
         assertThat(mcpProperties.getLimits().getMaxConcurrentCalls()).isEqualTo(4);
         assertThat(mcpProperties.getTools().get("get_components").getMaxConcurrentCalls()).isEqualTo(2);
         assertThat(mcpProperties.getTools().get("find_deployments").getMaxConcurrentCalls()).isEqualTo(2);
@@ -274,13 +236,26 @@ class DeploymentLogMcpToolsIT {
         return required == null ? List.of() : (List<String>) required;
     }
 
-    private McpTestClient connect() {
-        return McpTestClient.connect(BASE_URL, "/mcp", tokens.withRoles(READ_ROLE));
+    private String baseUrl() {
+        return "http://localhost:" + port;
+    }
+
+    /**
+     * A real MCP client (MCP Java SDK, streamable HTTP) that, unlike {@link McpTestClient}, sends no credentials at
+     * all, like an AI client configured with nothing but the URL.
+     */
+    private McpSyncClient connectAnonymously() {
+        McpSyncClient client = McpClient.sync(HttpClientStreamableHttpTransport.builder(baseUrl()).endpoint("/mcp").build())
+                .requestTimeout(Duration.ofSeconds(20))
+                .initializationTimeout(Duration.ofSeconds(20))
+                .build();
+        client.initialize();
+        return client;
     }
 
     private McpTestClient.ToolResult call(String tool, Map<String, Object> arguments) {
-        try (McpTestClient client = connect()) {
-            return client.call(tool, arguments);
+        try (McpSyncClient client = connectAnonymously()) {
+            return new McpTestClient.ToolResult(client.callTool(new McpSchema.CallToolRequest(tool, arguments)));
         }
     }
 
@@ -297,18 +272,16 @@ class DeploymentLogMcpToolsIT {
                 .toList();
     }
 
-    private HttpResponse<String> initialize(String token) throws Exception {
-        HttpRequest.Builder request = HttpRequest.newBuilder()
-                .uri(URI.create(BASE_URL + "/mcp"))
+    private HttpResponse<String> initializeAnonymously() throws Exception {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl() + "/mcp"))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
                 .POST(HttpRequest.BodyPublishers.ofString("""
                         {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",\
-                        "capabilities":{},"clientInfo":{"name":"it","version":"1.0.0"}}}"""));
-        if (token != null) {
-            request.header("Authorization", "Bearer " + token);
-        }
-        return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+                        "capabilities":{},"clientInfo":{"name":"it","version":"1.0.0"}}}"""))
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     private static List<String> ids(JsonNode page) {

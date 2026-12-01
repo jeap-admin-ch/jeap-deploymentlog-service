@@ -3,11 +3,10 @@
 The optional module `jeap-deploymentlog-mcp` lets AI agents read the current deployment state and search the
 deployment history of a Deployment Log instance via the [Model Context Protocol](https://modelcontextprotocol.io) (MCP). It builds on the
 [jEAP MCP starter](https://github.com/jeap-admin-ch/jeap-spring-boot-mcp-starter), which provides the MCP endpoint
-(Spring AI, `SYNC`, `STATELESS`, Streamable HTTP), OAuth2 authentication, execution limits, a stable error contract
-and metrics.
+(Spring AI, `SYNC`, `STATELESS`, Streamable HTTP), execution limits, a stable error contract and metrics.
 
-The MCP endpoint is an addition to the REST API: the REST API keeps its HTTP basic authentication and is not
-changed by the module.
+The MCP endpoint is an addition to the REST API and is **open**: it requires no authentication (see
+[Security](#security)). The REST API keeps its HTTP basic authentication and is not changed by the module.
 
 ## Tools
 
@@ -130,24 +129,26 @@ for the agent to correct its call, e.g. it lists the known environments or the c
 | `SOURCE_UNAVAILABLE`    | The Deployment Log database could not be read; the call can be retried later |
 
 Missing deployments are therefore never errors (they are a `status`), and unknown names are never reported as
-`NOT_DEPLOYED`. In addition, the codes of the jEAP MCP starter can occur: `FORBIDDEN`, `TIMEOUT`,
-`CAPACITY_EXCEEDED`, `RESULT_TOO_LARGE` and `INTERNAL_ERROR` (with a correlation id for the log).
+`NOT_DEPLOYED`. In addition, the codes of the jEAP MCP starter can occur: `TIMEOUT`, `CAPACITY_EXCEEDED`,
+`RESULT_TOO_LARGE` and `INTERNAL_ERROR` (with a correlation id for the log).
 
 ## Security
 
-- **Authentication**: the MCP endpoint is an OAuth2 resource server (jEAP security starter). Requests without a
-  valid bearer token are answered with `401` and a `WWW-Authenticate` header pointing to the protected resource
-  metadata at `/.well-known/oauth-protected-resource`, from which an MCP client learns where to obtain a token.
-  Issuer, signature, expiry and audience of the token are checked.
-- **Function authorization**: all tools require the semantic role `<system-name>_@deployment_#read`, where
-  `<system-name>` is `jeap.security.oauth2.resourceserver.system-name` of the instance. The module fails the
-  startup if no system name is configured.
-- **Data authorization**: deliberately none per system. Like the REST read API, every caller with the role may
-  read the deployment state and history of all systems of the instance; they are not considered confidential
-  between the teams using an instance. `find_deployments` returns `startedBy`, which the REST read API exposes as
-  well; it is usually a technical user, but can name a person. The starter does not log tool parameters or results,
-  and there is no filter by `startedBy`.
-- The REST API (`/api/**`) keeps its HTTP basic authentication; a bearer token is not accepted there.
+- **No authentication**: the MCP endpoint is deliberately open. The module enables anonymous access
+  (`jeap.mcp.security.anonymous-access: true`) and declares the tools with `@PreAuthorize("permitAll()")`, so an MCP
+  client needs neither a token nor credentials, and the instance does not need to be a jEAP OAuth2 resource server.
+  No OAuth protected resource metadata is published, so clients do not start an OAuth sign-in.
+- **No authorization**: every caller who can reach the endpoint may read the deployment state and history of all
+  systems of the instance; they are not considered confidential between the teams using an instance.
+  `find_deployments` returns `startedBy`, which the REST read API exposes as well; it is usually a technical user,
+  but can name a person. The starter does not log tool parameters or results, and there is no filter by
+  `startedBy`.
+- **Network access** therefore decides who can call the tools. Restrict access to `/mcp` at the ingress or API
+  gateway where needed; per-client rate limits belong there as well (see the jEAP MCP starter).
+- The REST API (`/api/**`) keeps its HTTP basic authentication; opening the MCP endpoint does not open it.
+- If the instance is configured as a jEAP OAuth2 resource server anyway, the endpoint stays open, but the starter
+  then also requires `jeap.mcp.security.resource-uri`, publishes the OAuth metadata at
+  `/.well-known/oauth-protected-resource` and rejects a request carrying an invalid token with `401`.
 
 ## Setting up an instance
 
@@ -161,29 +162,8 @@ Missing deployments are therefore never errors (they are a `status`), and unknow
    </dependency>
    ```
 
-2. Configure the instance as a jEAP OAuth2 resource server and set the external URL of the MCP endpoint:
-
-   ```yaml
-   jeap:
-     security:
-       oauth2:
-         resourceserver:
-           system-name: jme                     # system part of the role jme_@deployment_#read
-           authorization-server:
-             issuer: https://keycloak.example.ch/realms/jme
-     mcp:
-       security:
-         resource-uri: https://deploymentlog.example.ch/mcp
-   ```
-
-   Tokens must carry the instance's resource id in their audience (default: `spring.application.name`, see the
-   jEAP security starter for `resource-id` and audience validation).
-
-3. In the authorization server, give the users or clients of the agents the role `<system-name>_@deployment_#read`,
-   and provide a client the MCP clients can use to obtain user tokens.
-
-4. Route `/mcp` and `/.well-known/oauth-protected-resource` to the instance. Per-client rate limits belong to the
-   ingress or API gateway (see the jEAP MCP starter).
+2. Route `/mcp` to the instance, and restrict access to it at the ingress or API gateway where needed (see
+   [Security](#security)). No security configuration is needed: the endpoint is open with the defaults below.
 
 ### Defaults
 
@@ -196,6 +176,7 @@ The module contributes the following defaults with the lowest precedence; an ins
 | `spring.ai.mcp.server.protocol`                     | `STATELESS`     |
 | `spring.ai.mcp.server.stateless.mcp-endpoint`       | `/mcp`          |
 | `spring.ai.mcp.server.capabilities.resource/prompt/completion` | `false` (only tools) |
+| `jeap.mcp.security.anonymous-access`                | `true` (open endpoint) |
 | `jeap.mcp.tools.get_deployed_version.timeout`       | `5s`            |
 | `jeap.mcp.tools.get_components.timeout`             | `10s`           |
 | `jeap.mcp.tools.find_deployments.timeout`           | `10s`           |
@@ -226,8 +207,8 @@ above therefore keep agents from taking up that pool:
 
 ## Connecting a client
 
-The endpoint is a Streamable HTTP MCP server at `https://<instance>/mcp`; the client signs in through the OAuth
-flow it discovers from the `401` response. For example:
+The endpoint is a Streamable HTTP MCP server at `https://<instance>/mcp`; the client needs nothing but the URL (no
+sign-in, no token). For example:
 
 ```bash
 # GitHub Copilot CLI
@@ -255,10 +236,10 @@ rolled out.
 
 ## Testing
 
-`DeploymentLogMcpToolsIT` tests the module the way an AI client uses it: over HTTP with the MCP client and the
-signed tokens of `jeap-spring-boot-mcp-starter-test`. It covers what only the assembled application shows (tool
-schemas, token validation, OAuth metadata, the role, the error contract, the REST API next to the MCP endpoint);
-the tool logic itself is covered by unit tests.
+`DeploymentLogMcpToolsIT` tests the module the way an AI client uses it: over HTTP with the MCP client of the MCP Java
+SDK, without any credentials, against an instance that is no OAuth2 resource server. It covers what only the
+assembled application shows (tool schemas, the open endpoint without OAuth metadata, the error contract, the REST API
+still requiring basic authentication next to the MCP endpoint); the tool logic itself is covered by unit tests.
 
 ## Related
 

@@ -21,12 +21,12 @@ import static ch.admin.bit.jeap.deploymentlog.mcp.tools.ToolErrorCodes.SOURCE_UN
 /**
  * MCP tools reading the current deployment state and the deployment history from the Deployment Log.
  * <p>
- * Function authorization: the semantic role {@code <system-name>_@deployment_#read}. There is deliberately no data
- * authorization per system: like the REST read API, every caller with the role may read the deployment state of all
- * systems.
+ * The tools are deliberately open: the MCP endpoint accepts anonymous calls (see
+ * {@code DeploymentLogMcpEnvironmentPostProcessor}), and every caller who can reach it may read the deployment state
+ * and history of all systems. The jEAP MCP starter denies tools by default, so the open access is declared explicitly.
  */
 @Component
-@PreAuthorize("hasRole('deployment', 'read')")
+@PreAuthorize("permitAll()")
 @RequiredArgsConstructor
 @Slf4j
 public class DeploymentLogMcpTools {

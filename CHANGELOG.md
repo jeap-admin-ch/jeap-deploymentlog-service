@@ -10,10 +10,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Optional module `jeap-deploymentlog-mcp`: an MCP server (jEAP MCP starter) with the read-only tools
-  `get_deployed_version` and `get_components` for AI agents, authorized with the semantic role
-  `<system-name>_@deployment_#read`. Requires the instance to be a jEAP OAuth2 resource server; the REST API keeps
-  HTTP basic auth. Default concurrency limits and a query timeout keep agent calls from taking up the database
-  connection pool. See [docs/mcp.md](docs/mcp.md).
+  `get_deployed_version` and `get_components` for AI agents. The MCP endpoint is open: it requires no
+  authentication, and the instance does not need to be a jEAP OAuth2 resource server; the REST API keeps HTTP basic
+  auth. Default concurrency limits and a query timeout keep agent calls from taking up the database connection pool.
+  See [docs/mcp.md](docs/mcp.md).
 - MCP tool `find_deployments`: searches the deployment history by system, component, environment, version, Jira
   issue, time range and state, paginated newest first.
 

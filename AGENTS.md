@@ -61,10 +61,11 @@ Seven Maven modules in a clean-architecture layering (depend downward):
 - **`jeap-deploymentlog-mcp`** (→ domain; web only in test scope) — **Opt-in** MCP server (`jeap-spring-boot-mcp-starter`)
   with the read-only tools `get_deployed_version`, `get_components` and `find_deployments` (on top of the REST
   deployment search, `DeploymentService.searchDeployments`); instances add it next to `-web`. Kept out of
-  `-web` and `-service-instance` because the starter fails the startup unless the instance is a jEAP OAuth2 resource
-  server, while the REST API stays on HTTP Basic auth. Tools require the semantic role `<system-name>_@deployment_#read`
-  (startup fails without `jeap.security.oauth2.resourceserver.system-name`); no per-system data authorization by
-  design. Server defaults come from `DeploymentLogMcpEnvironmentPostProcessor` (not `@PropertySource`: Spring AI picks
+  `-web` and `-service-instance` so each instance decides whether to expose its deployment data to agents. The MCP
+  endpoint is **open by design** (no authentication, no authorization): the module defaults
+  `jeap.mcp.security.anonymous-access=true` and the tools are `@PreAuthorize("permitAll()")` (the starter fails the
+  startup for tools without `@PreAuthorize`), so no token and no OAuth2 resource server are needed, while the REST API
+  stays on HTTP Basic auth. Server defaults come from `DeploymentLogMcpEnvironmentPostProcessor` (not `@PropertySource`: Spring AI picks
   its transport by a condition on `spring.ai.mcp.server.protocol`). Queries run in
   `@TransactionalReadReplica(timeoutString = QueryTimeouts.READ_TIMEOUT_SECONDS)` and map entities inside the
   transaction (tools run on a separate thread). Shared building blocks for new tools: `NameResolver` (stage, system,

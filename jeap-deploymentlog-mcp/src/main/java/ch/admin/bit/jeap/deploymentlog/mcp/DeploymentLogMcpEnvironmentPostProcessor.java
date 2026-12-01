@@ -51,6 +51,9 @@ public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPost
         defaults.put("spring.ai.mcp.server.capabilities.resource", "false");
         defaults.put("spring.ai.mcp.server.capabilities.prompt", "false");
         defaults.put("spring.ai.mcp.server.capabilities.completion", "false");
+        // The tools are open (@PreAuthorize("permitAll()")): no token is needed, and the instance does not have to be
+        // a jEAP OAuth2 resource server
+        defaults.put("jeap.mcp.security.anonymous-access", "true");
         defaults.put("jeap.mcp.tools.get_deployed_version.timeout", "5s");
         defaults.put("jeap.mcp.tools.get_components.timeout", "10s");
         defaults.put("jeap.mcp.tools.find_deployments.timeout", "10s");

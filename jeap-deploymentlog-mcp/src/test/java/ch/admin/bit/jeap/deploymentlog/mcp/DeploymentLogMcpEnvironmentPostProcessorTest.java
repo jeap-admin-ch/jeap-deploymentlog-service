@@ -25,6 +25,15 @@ class DeploymentLogMcpEnvironmentPostProcessorTest {
     }
 
     @Test
+    void opensTheEndpointToAnonymousCallers() {
+        MockEnvironment environment = new MockEnvironment();
+
+        postProcessor.postProcessEnvironment(environment, new SpringApplication());
+
+        assertThat(environment.getProperty("jeap.mcp.security.anonymous-access", Boolean.class)).isTrue();
+    }
+
+    @Test
     void protectsTheConnectionPoolAndCancelsSlowQueries() {
         MockEnvironment environment = new MockEnvironment();
 

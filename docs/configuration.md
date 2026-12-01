@@ -171,12 +171,11 @@ Flyway migrates the schema at startup from the migrations bundled in `jeap-deplo
 
 ## MCP server
 
-The optional module `jeap-deploymentlog-mcp` is configured with the jEAP security starter
-(`jeap.security.oauth2.resourceserver.*`, including the mandatory `system-name`), the jEAP MCP starter
-(`jeap.mcp.*`, at least `jeap.mcp.security.resource-uri`) and Spring AI (`spring.ai.mcp.server.*`, with defaults
-contributed by the module). Its own property `jeap.deploymentlog.mcp.query-timeout-seconds` (default 4) is the
-transaction timeout of the tool queries. See [MCP Server](mcp.md#setting-up-an-instance) and
-[Protecting the database](mcp.md#protecting-the-database).
+The optional module `jeap-deploymentlog-mcp` is configured with the jEAP MCP starter (`jeap.mcp.*`) and Spring AI
+(`spring.ai.mcp.server.*`), both with defaults contributed by the module. It needs no security configuration: the
+MCP endpoint is open (`jeap.mcp.security.anonymous-access` defaults to `true`), see [Security](mcp.md#security). Its
+own property `jeap.deploymentlog.mcp.query-timeout-seconds` (default 4) is the transaction timeout of the tool
+queries. See [MCP Server](mcp.md#setting-up-an-instance) and [Protecting the database](mcp.md#protecting-the-database).
 
 ## Related
 
