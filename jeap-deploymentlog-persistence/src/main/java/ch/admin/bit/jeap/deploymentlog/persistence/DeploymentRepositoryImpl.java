@@ -213,12 +213,13 @@ public class DeploymentRepositoryImpl implements DeploymentRepository {
         Join<Deployment, Changelog> changelog = correlatedDeployment.join("changelog", JoinType.INNER);
         SetJoin<Changelog, String> issueKey = changelog.joinSet("jiraIssueKeys", JoinType.INNER);
         subquery.select(cb.literal(1));
-        // Stored keys are normalized (on write, and by migration V38 for older ones). Comparing the column itself
-        // lets the database use the index on issue_key and its column statistics; a function on the column would
-        // prevent both and make the planner misjudge rare keys. The prefix match cannot use the index anyway.
+        // Stored keys are normalized (on write, and by migration V38 for older ones), like the value. Comparing the
+        // column itself lets the database use the index on issue_key and its column statistics; a function on the
+        // column would prevent both and make the planner misjudge rare keys. The prefix match cannot use the index,
+        // but compares the stored key the same way.
         Predicate issuePredicate = exact
                 ? cb.equal(issueKey, value)
-                : cb.equal(cb.locate(cb.upper(cb.trim(issueKey)), value), 1);
+                : cb.equal(cb.locate(issueKey, value), 1);
         subquery.where(issuePredicate);
         return cb.exists(subquery);
     }

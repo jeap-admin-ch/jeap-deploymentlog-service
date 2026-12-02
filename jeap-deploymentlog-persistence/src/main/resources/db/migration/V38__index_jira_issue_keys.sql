@@ -1,6 +1,6 @@
--- Jira issue keys are normalized (trimmed, upper case) when a deployment is recorded since JEAP-7367. Normalize the
--- keys recorded before, so the deployment search can compare the stored key directly and use an index, instead of
--- upper(trim(issue_key)), which neither uses an index nor has statistics for the query planner.
+-- Jira issue keys are normalized (trimmed, upper case) by DeploymentService when a deployment is recorded. Normalize
+-- the keys recorded before, so the queries on the issue key can compare the stored key directly and use an index,
+-- instead of upper(trim(issue_key)), which neither uses an index nor has statistics for the query planner.
 
 -- 1. Drop the rows that would collide with an equivalent key of the same changelog once normalized: an unnormalized
 --    key is dropped if its normalized form is stored as well, or if another unnormalized variant sorts before it.

@@ -20,9 +20,10 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Searching deployments by Jira issue (`GET /api/deployment-records?jiraIssue=…`, `find_deployments`) uses an index
-  instead of checking every deployment. Migration V38 normalizes the Jira issue keys recorded before they were
-  normalized on write (trimmed, upper case; equivalent duplicates within a changelog are removed) and adds the
-  indexes on `changelog_jira_issue(issue_key)` and `deployment(changelog_id)`.
+  instead of checking every deployment, and so do the queries behind the generated Jira project and issue pages;
+  all of them compare the stored issue key directly. Migration V38 normalizes the Jira issue keys recorded before
+  they were normalized on write (trimmed, upper case; equivalent duplicates within a changelog are removed) and adds
+  the indexes on `changelog_jira_issue(issue_key)` and `deployment(changelog_id)`.
 - The deployment search accepts an optional state filter (`DeploymentSearchCriteria.state`).
 
 ## [16.31.0] - 2026-11-29

@@ -61,7 +61,7 @@ class DeploymentRepositoryImplTest {
                 .environment(dev)
                 .componentVersion(componentVersion(component, "1.2.3"))
                 .changelog(Changelog.builder()
-                        .jiraIssueKeys(Set.of(" jeap-42 ", "OPS-7"))
+                        .jiraIssueKeys(Set.of("JEAP-42", "OPS-7"))
                         .build())
                 .sequence(DeploymentSequence.NEW)
                 .build());
@@ -395,7 +395,7 @@ class DeploymentRepositoryImplTest {
         Component component = componentRepository.save(new Component("component", system));
         ZonedDateTime now = ZonedDateTime.now();
 
-        Deployment recentCode = deploymentWithIssue(environment, component, now.minusDays(1), "jeap-1",
+        Deployment recentCode = deploymentWithIssue(environment, component, now.minusDays(1), "JEAP-1",
                 Set.of(DeploymentType.CODE));
         Deployment oldCode = deploymentWithIssue(environment, component, now.minusDays(60), "JEAP-1",
                 Set.of(DeploymentType.CODE));
@@ -423,7 +423,7 @@ class DeploymentRepositoryImplTest {
         Component component = componentRepository.save(new Component("component", system));
         ZonedDateTime now = ZonedDateTime.now();
 
-        Deployment ownProject = deploymentWithIssue(environment, component, now.minusDays(1), " jeap-1 ",
+        Deployment ownProject = deploymentWithIssue(environment, component, now.minusDays(1), "JEAP-1",
                 Set.of(DeploymentType.CODE));
         Deployment otherProject = deploymentWithIssue(environment, component, now.minusDays(1), "JEAPX-1",
                 Set.of(DeploymentType.CODE));

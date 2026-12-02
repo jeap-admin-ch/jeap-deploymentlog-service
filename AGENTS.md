@@ -73,9 +73,11 @@ Seven Maven modules in a clean-architecture layering (depend downward):
   Business errors are `McpToolException` codes (`ToolErrorCodes`); DB failures map to `SOURCE_UNAVAILABLE`, query
   timeouts to `TIMEOUT`. Default concurrency limits stay below the Hikari pool (10). See `docs/mcp.md`.
 
-Stored Jira issue keys are normalized (trimmed, upper case) on write and, for older rows, by migration V38; the
-deployment search compares `issue_key = ?` so the index on `changelog_jira_issue(issue_key)` and the column statistics
-apply. Don't wrap the column in `upper(trim(...))` in new queries on it.
+Stored Jira issue keys are normalized (trimmed, upper case) on write by `DeploymentService` and, for older rows, by
+migration V38; all queries on them (the deployment search, the Jira project/issue page queries in
+`JpaDeploymentRepository`) compare the column itself against normalized values, so the index on
+`changelog_jira_issue(issue_key)` and the column statistics apply. Don't wrap the column in `upper(trim(...))`;
+normalize the parameter instead.
 
 This service is **request-driven only** — it does *not* use jEAP messaging/Kafka/inbox/outbox/error-handling. Asynchrony
 is plain Spring `@Async` + ShedLock + an in-process `DocgenLocks` mutex keyed by system name.

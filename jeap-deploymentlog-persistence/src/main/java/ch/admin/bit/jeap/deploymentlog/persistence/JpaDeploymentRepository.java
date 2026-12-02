@@ -284,7 +284,7 @@ interface JpaDeploymentRepository extends CrudRepository<Deployment, UUID>, JpaS
             join d.changelog c
             join c.jiraIssueKeys issueKey
             where d.startedAt >= :startedAt
-            and upper(trim(issueKey)) like :issueKeyPattern
+            and issueKey like :issueKeyPattern
             """)
     List<Deployment> findDeploymentsWithJiraIssuesMatchingStartedAtOrAfter(
             @Param("issueKeyPattern") String issueKeyPattern, @Param("startedAt") ZonedDateTime startedAt);
@@ -295,7 +295,7 @@ interface JpaDeploymentRepository extends CrudRepository<Deployment, UUID>, JpaS
             join c.jiraIssueKeys issueKey
             join d.deploymentTypes deploymentType
             where deploymentType = 'CODE'
-            and upper(trim(issueKey)) in :issueKeys
+            and issueKey in :issueKeys
             """)
     List<Deployment> findCodeDeploymentsForJiraIssues(@Param("issueKeys") Set<String> normalizedIssueKeys);
 
@@ -303,7 +303,7 @@ interface JpaDeploymentRepository extends CrudRepository<Deployment, UUID>, JpaS
             select distinct d from Deployment d
             join d.changelog c
             join c.jiraIssueKeys issueKey
-            where upper(trim(issueKey)) in :issueKeys
+            where issueKey in :issueKeys
             """)
     List<Deployment> findDeploymentsForJiraIssues(@Param("issueKeys") Set<String> normalizedIssueKeys);
 }
