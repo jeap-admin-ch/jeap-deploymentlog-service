@@ -59,8 +59,9 @@ Seven Maven modules in a clean-architecture layering (depend downward):
 - **`jeap-deploymentlog-service-instance`** (→ web) — Packaging-only module (`pom.xml` with a single dependency, no
   source).
 - **`jeap-deploymentlog-mcp`** (→ domain; web only in test scope) — **Opt-in** MCP server (`jeap-spring-boot-mcp-starter`)
-  with the read-only tools `get_deployed_version`, `get_components` and `find_deployments` (on top of the REST
-  deployment search, `DeploymentService.searchDeployments`); instances add it next to `-web`. Kept out of
+  with the read-only tools `get_systems`, `get_components` (requires `systemName`, to keep results small),
+  `get_deployed_version` and `find_deployments` (on top of the REST deployment search,
+  `DeploymentService.searchDeployments`); instances add it next to `-web`. Kept out of
   `-web` and `-service-instance` so each instance decides whether to expose its deployment data to agents. The MCP
   endpoint is **open by design** (no authentication, no authorization): the module defaults
   `jeap.mcp.security.anonymous-access=true` and the tools are `@PreAuthorize("permitAll()")` (the starter fails the
@@ -69,9 +70,14 @@ Seven Maven modules in a clean-architecture layering (depend downward):
   its transport by a condition on `spring.ai.mcp.server.protocol`). Queries run in
   `@TransactionalReadReplica(timeoutString = QueryTimeouts.READ_TIMEOUT_SECONDS)` and map entities inside the
   transaction (tools run on a separate thread). Shared building blocks for new tools: `NameResolver` (stage, system,
-  component lookup with agent-friendly errors), `ToolParameters`, `ResultPage` (offset paging), `SourceProvider`.
+  component lookup with agent-friendly errors), `ToolParameters`, `ResultPage` (offset paging; echoes the resolved
+  filters once, and the entries leave out the fields they fix via `withoutFilteredFields`), `SourceProvider`.
   Business errors are `McpToolException` codes (`ToolErrorCodes`); DB failures map to `SOURCE_UNAVAILABLE`, query
-  timeouts to `TIMEOUT`. Default concurrency limits stay below the Hikari pool (10). See `docs/mcp.md`.
+  timeouts to `TIMEOUT`. Default concurrency limits stay below the Hikari pool (10). Tool results are serialized by
+  Spring AI's own static Jackson mapper (`JsonHelper`), not the application's, so `spring.jackson.*` has no effect on
+  them: annotate the result records (`@JsonInclude(NON_NULL)`, no `null` in results; `ToolResultJsonTest`). A missing
+  required tool parameter is rejected by the MCP SDK's schema validation before the tool runs (no error `code`). See
+  `docs/mcp.md`.
 
 Stored Jira issue keys are normalized (trimmed, upper case) on write by `DeploymentService` and, for older rows, by
 migration V38; all queries on them (the deployment search, the Jira project/issue page queries in

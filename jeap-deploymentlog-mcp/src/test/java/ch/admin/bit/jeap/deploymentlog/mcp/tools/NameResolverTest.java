@@ -61,6 +61,7 @@ class NameResolverTest {
     void systems_areResolvedBySystemService() {
         assertThat(names.system("jme")).isSameAs(system);
         assertError(() -> names.system("unknown"), "SYSTEM_NOT_FOUND", "'unknown'");
+        assertError(() -> names.system("unknown"), "SYSTEM_NOT_FOUND", "get_systems lists the systems");
     }
 
     @Test

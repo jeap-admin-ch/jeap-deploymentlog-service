@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [16.35.0] - 2026-12-03
+
+### Added
+
+- MCP tool `get_systems`: all systems with their aliases and the number of components currently deployed per
+  environment, so an agent can find the system name for the other tools and get an overview of what is deployed
+  where.
+
+### Changed
+
+- MCP tool `get_components` now requires `systemName`; `environment` remains an optional filter. Listing a whole
+  environment returned hundreds of entries, too many for an agent; use `get_systems` for the overview instead.
+- The MCP tool results leave out fields without a value instead of returning them as `null` (e.g. `undeployedAt` of
+  a deployed component, `nextOffset` on the last page, `endedAt` of a running deployment).
+- `get_components` returns at most 200 entries per page (was 500).
+- The pages of `get_components` and `find_deployments` give the applied filters once, in `filters`, with the stored
+  names (e.g. the system name for an alias); the fields these filters fix are left out of the entries.
+- `get_components` and `get_deployed_version` no longer return `deploymentId`: no tool takes it, and
+  `find_deployments` finds the deployment by component, environment and version (and still returns its
+  `deploymentId`).
+
 ## [16.34.0] - 2026-12-02
 
 ### Dependencies

@@ -28,17 +28,20 @@ public class DeploymentHistoryQueries {
     private final SourceProvider sources;
 
     @TransactionalReadReplica(timeoutString = QueryTimeouts.READ_TIMEOUT_SECONDS)
-    public ResultPage<FoundDeployment> findDeployments(DeploymentFilters filters, long offset, int limit) {
+    public ResultPage<FoundDeployment, DeploymentFilters> findDeployments(DeploymentFilters filters, long offset, int limit) {
         String environment = filters.environment() == null ? null : names.environment(filters.environment()).getName();
         System system = filters.systemName() == null ? null : names.system(filters.systemName());
         String component = componentName(filters.componentName(), system);
-        DeploymentSearchCriteria criteria = new DeploymentSearchCriteria(filters.from(), filters.to(), environment,
-                system == null ? null : system.getName(), component, filters.version(), null, filters.jiraIssue(),
-                filters.state());
+        DeploymentFilters applied = new DeploymentFilters(system == null ? null : system.getName(), component,
+                environment, filters.version(), filters.jiraIssue(), filters.from(), filters.to(), filters.state());
+        DeploymentSearchCriteria criteria = new DeploymentSearchCriteria(applied.from(), applied.to(),
+                applied.environment(), applied.systemName(), applied.componentName(), applied.version(), null,
+                applied.jiraIssue(), applied.state());
 
         Page<Deployment> page = deploymentService.searchDeployments(criteria, new OffsetLimitPageRequest(offset, limit, NEWEST_FIRST));
-        return ResultPage.of(page.getContent().stream().map(FoundDeployment::of).toList(), page.getTotalElements(),
-                offset, limit, sources.current());
+        return ResultPage.of(applied,
+                page.getContent().stream().map(FoundDeployment::of).map(found -> found.withoutFilteredFields(applied)).toList(),
+                page.getTotalElements(), offset, limit, sources.current());
     }
 
     private String componentName(String name, System system) {

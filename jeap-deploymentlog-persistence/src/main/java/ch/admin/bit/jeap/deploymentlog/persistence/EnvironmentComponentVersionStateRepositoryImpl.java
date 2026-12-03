@@ -64,6 +64,11 @@ public class EnvironmentComponentVersionStateRepositoryImpl implements Environme
                 includeUndeployed);
     }
 
+    @Override
+    public List<DeployedComponentCount> countDeployedComponentsPerSystemAndEnvironment() {
+        return jpaEnvironmentComponentVersionStateRepository.countDeployedComponentsPerSystemAndEnvironment();
+    }
+
     private static UUID idOrPlaceholder(UUID id) {
         return id != null ? id : NO_FILTER;
     }

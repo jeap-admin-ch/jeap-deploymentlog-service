@@ -21,6 +21,11 @@ public interface SystemRepository {
 
     List<System> findAllWithSystemGroup();
 
+    /**
+     * All systems, with their aliases initialized.
+     */
+    List<System> findAllWithAliases();
+
     List<UUID> getAllSystemIds();
 
     void delete(System system);

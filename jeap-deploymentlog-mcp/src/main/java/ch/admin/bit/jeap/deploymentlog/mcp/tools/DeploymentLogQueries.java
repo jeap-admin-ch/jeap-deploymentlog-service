@@ -2,12 +2,22 @@ package ch.admin.bit.jeap.deploymentlog.mcp.tools;
 
 import ch.admin.bit.jeap.db.tx.TransactionalReadReplica;
 import ch.admin.bit.jeap.deploymentlog.domain.Component;
+import ch.admin.bit.jeap.deploymentlog.domain.DeployedComponentCount;
 import ch.admin.bit.jeap.deploymentlog.domain.Environment;
 import ch.admin.bit.jeap.deploymentlog.domain.EnvironmentComponentVersionStateRepository;
+import ch.admin.bit.jeap.deploymentlog.domain.EnvironmentRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
+import ch.admin.bit.jeap.deploymentlog.domain.SystemRepository;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.StreamSupport;
+
+import static java.util.stream.Collectors.groupingBy;
+import static java.util.stream.Collectors.toMap;
 
 /**
  * Read-only queries behind the current-state tools. Each query runs in one read-replica transaction, so the lazy
@@ -18,8 +28,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class DeploymentLogQueries {
 
+    private static final Comparator<System> BY_NAME = Comparator.comparing(System::getName, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(System::getName);
+
     private final NameResolver names;
     private final EnvironmentComponentVersionStateRepository stateRepository;
+    private final SystemRepository systemRepository;
+    private final EnvironmentRepository environmentRepository;
     private final SourceProvider sources;
 
     /**
@@ -38,20 +53,40 @@ public class DeploymentLogQueries {
     }
 
     /**
+     * @param systemName      the system whose components are listed
      * @param environmentName optional environment filter
-     * @param systemName      optional system filter
      */
     @TransactionalReadReplica(timeoutString = QueryTimeouts.READ_TIMEOUT_SECONDS)
-    public ResultPage<DeployedComponent> getComponents(String environmentName, String systemName,
-                                                       boolean includeUndeployed, long offset, int limit) {
+    public ResultPage<DeployedComponent, ComponentFilters> getComponents(String systemName, String environmentName,
+                                                                         boolean includeUndeployed, long offset, int limit) {
+        System system = names.system(systemName);
         Environment environment = environmentName == null ? null : names.environment(environmentName);
-        System system = systemName == null ? null : names.system(systemName);
+        ComponentFilters filters = ComponentFilters.of(system, environment, includeUndeployed);
 
         long total = stateRepository.countDeployedComponents(environment, system, includeUndeployed);
         List<DeployedComponent> items = offset >= total ? List.of() :
                 stateRepository.findDeployedComponents(environment, system, includeUndeployed, offset, limit).stream()
                         .map(DeployedComponent::of)
+                        .map(component -> component.withoutFilteredFields(filters))
                         .toList();
-        return ResultPage.of(items, total, offset, limit, sources.current());
+        return ResultPage.of(filters, items, total, offset, limit, sources.current());
+    }
+
+    /**
+     * All systems with their aliases and the number of components deployed on each environment.
+     */
+    @TransactionalReadReplica(timeoutString = QueryTimeouts.READ_TIMEOUT_SECONDS)
+    public SystemList getSystems() {
+        List<Environment> environments = StreamSupport.stream(environmentRepository.findAll().spliterator(), false)
+                .sorted(NameResolver.STAGING_ORDER)
+                .toList();
+        Map<UUID, Map<UUID, Long>> countsBySystem = stateRepository.countDeployedComponentsPerSystemAndEnvironment().stream()
+                .collect(groupingBy(DeployedComponentCount::getSystemId,
+                        toMap(DeployedComponentCount::getEnvironmentId, DeployedComponentCount::getComponentCount)));
+        List<SystemOverview> systems = systemRepository.findAllWithAliases().stream()
+                .sorted(BY_NAME)
+                .map(system -> SystemOverview.of(system, environments, countsBySystem.getOrDefault(system.getId(), Map.of())))
+                .toList();
+        return SystemList.of(systems, sources.current());
     }
 }

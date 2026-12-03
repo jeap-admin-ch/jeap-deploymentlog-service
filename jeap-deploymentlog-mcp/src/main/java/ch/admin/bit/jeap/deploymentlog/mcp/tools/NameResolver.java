@@ -33,6 +33,10 @@ public class NameResolver {
     /** Maximum number of names listed in an error message to let the caller correct a parameter. */
     static final int MAX_LISTED_NAMES = 50;
 
+    /** The order in which environments are listed to the agent: by staging order, then by name. */
+    static final Comparator<Environment> STAGING_ORDER = Comparator.comparingInt(Environment::getStagingOrder)
+            .thenComparing(Environment::getName);
+
     private final SystemService systemService;
     private final EnvironmentRepository environmentRepository;
     private final ComponentRepository componentRepository;
@@ -48,7 +52,7 @@ public class NameResolver {
                 .or(() -> uniqueIgnoringCase(environments, name))
                 .orElseThrow(() -> new McpToolException(ENVIRONMENT_NOT_FOUND,
                         "No environment named '%s'. Known environments: %s.".formatted(name, listed(environments.stream()
-                                .sorted(Comparator.comparingInt(Environment::getStagingOrder).thenComparing(Environment::getName))
+                                .sorted(STAGING_ORDER)
                                 .map(Environment::getName)))));
     }
 
@@ -60,7 +64,7 @@ public class NameResolver {
             return systemService.retrieveSystemByName(name);
         } catch (SystemNotFoundException e) {
             throw new McpToolException(SYSTEM_NOT_FOUND, ("No system named '%s'. System names are matched "
-                    + "case-insensitively, aliases exactly.").formatted(name));
+                    + "case-insensitively, aliases exactly. get_systems lists the systems with their aliases.").formatted(name));
         }
     }
 
@@ -84,8 +88,8 @@ public class NameResolver {
         List<Component> components = componentRepository.findByName(name);
         if (components.isEmpty()) {
             throw new McpToolException(COMPONENT_NOT_FOUND, ("No component named '%s' (component names are "
-                    + "case-sensitive). Pass systemName to see the components of a system, or use get_components to "
-                    + "list the deployed components.").formatted(name));
+                    + "case-sensitive). Pass systemName to see the components of a system, or call get_components with "
+                    + "the systemName to list them; get_systems lists the systems.").formatted(name));
         }
         if (components.size() > 1) {
             throw new McpToolException(AMBIGUOUS_COMPONENT, "A component named '%s' exists in several systems: %s. Pass systemName to choose one."
@@ -101,7 +105,8 @@ public class NameResolver {
     public String componentName(String name) {
         if (componentRepository.findByName(name).isEmpty()) {
             throw new McpToolException(COMPONENT_NOT_FOUND, ("No component named '%s' (component names are "
-                    + "case-sensitive). Pass systemName to see the components of a system.").formatted(name));
+                    + "case-sensitive). Pass systemName to see the components of a system; get_systems lists the "
+                    + "systems.").formatted(name));
         }
         return name;
     }

@@ -22,10 +22,12 @@ public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPost
 
     private static final String INSTRUCTIONS = """
             Deployment Log: records which version of which component (microservice) of which system is deployed on \
-            which environment (stage), and the history of all deployments. Use get_deployed_version for the version \
-            of one component on one environment, get_components to list the components deployed on an environment or \
-            of a system, and find_deployments to search the deployments, e.g. the history of a component or the \
-            deployments of a Jira issue. Only successfully completed code deployments change the deployed version.""";
+            which environment (stage), and the history of all deployments. Use get_systems to find a system (its name \
+            and aliases) and how many components it has deployed per environment, get_components to list the \
+            components of a system with their deployed versions, get_deployed_version for the version of one \
+            component on one environment, and find_deployments to search the deployments, e.g. the history of a \
+            component or the deployments of a Jira issue. Only successfully completed code deployments change the \
+            deployed version.""";
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
@@ -57,6 +59,7 @@ public class DeploymentLogMcpEnvironmentPostProcessor implements EnvironmentPost
         defaults.put("jeap.mcp.tools.get_deployed_version.timeout", "5s");
         defaults.put("jeap.mcp.tools.get_components.timeout", "10s");
         defaults.put("jeap.mcp.tools.find_deployments.timeout", "10s");
+        defaults.put("jeap.mcp.tools.get_systems.timeout", "5s");
         // Each tool call holds a database connection; stay well below the connection pool (10 by default) shared
         // with the REST API recording the deployments
         defaults.put("jeap.mcp.limits.max-concurrent-calls", "4");

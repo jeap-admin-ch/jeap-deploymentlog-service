@@ -20,7 +20,7 @@ class DeployedComponentTest {
         DeployedComponent result = DeployedComponent.of(TestStates.deployed(service, dev, "1.2.3", "deployment-1", time));
 
         assertThat(result).isEqualTo(new DeployedComponent("jme", "service", "DEV", DeploymentStatus.DEPLOYED,
-                "1.2.3", time.toOffsetDateTime(), null, "deployment-1"));
+                "1.2.3", time.toOffsetDateTime(), null));
     }
 
     @Test
@@ -28,12 +28,22 @@ class DeployedComponentTest {
         DeployedComponent result = DeployedComponent.of(TestStates.undeployed(service, dev, "undeployment-1", time));
 
         assertThat(result).isEqualTo(new DeployedComponent("jme", "service", "DEV", DeploymentStatus.UNDEPLOYED,
-                null, null, time.toOffsetDateTime(), "undeployment-1"));
+                null, null, time.toOffsetDateTime()));
     }
 
     @Test
     void notDeployed_hasNeitherVersionNorTimes() {
         assertThat(DeployedComponent.notDeployed("jme", "service", "REF")).isEqualTo(new DeployedComponent(
-                "jme", "service", "REF", DeploymentStatus.NOT_DEPLOYED, null, null, null, null));
+                "jme", "service", "REF", DeploymentStatus.NOT_DEPLOYED, null, null, null));
+    }
+
+    @Test
+    void withoutFilteredFields_leavesOutTheSystem_andTheEnvironmentOnlyIfFiltered() {
+        DeployedComponent component = DeployedComponent.of(TestStates.deployed(service, dev, "1.2.3", "deployment-1", time));
+
+        assertThat(component.withoutFilteredFields(new ComponentFilters("jme", null, null)))
+                .isEqualTo(new DeployedComponent(null, "service", "DEV", DeploymentStatus.DEPLOYED, "1.2.3", time.toOffsetDateTime(), null));
+        assertThat(component.withoutFilteredFields(new ComponentFilters("jme", "DEV", true)))
+                .isEqualTo(new DeployedComponent(null, "service", null, DeploymentStatus.DEPLOYED, "1.2.3", time.toOffsetDateTime(), null));
     }
 }

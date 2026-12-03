@@ -20,8 +20,10 @@ class DeploymentLogMcpEnvironmentPostProcessorTest {
         assertThat(environment.getProperty("spring.ai.mcp.server.protocol")).isEqualTo("STATELESS");
         assertThat(environment.getProperty("spring.ai.mcp.server.stateless.mcp-endpoint")).isEqualTo("/mcp");
         assertThat(environment.getProperty("spring.ai.mcp.server.name")).isEqualTo("deploymentlog");
-        assertThat(environment.getProperty("spring.ai.mcp.server.instructions")).contains("get_deployed_version", "get_components", "find_deployments");
+        assertThat(environment.getProperty("spring.ai.mcp.server.instructions"))
+                .contains("get_systems", "get_components", "get_deployed_version", "find_deployments");
         assertThat(environment.getProperty("jeap.mcp.tools.get_deployed_version.timeout")).isEqualTo("5s");
+        assertThat(environment.getProperty("jeap.mcp.tools.get_systems.timeout")).isEqualTo("5s");
     }
 
     @Test

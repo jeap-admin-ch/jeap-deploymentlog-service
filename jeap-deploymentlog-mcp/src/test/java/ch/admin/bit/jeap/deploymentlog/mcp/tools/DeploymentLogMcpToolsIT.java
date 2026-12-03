@@ -81,15 +81,18 @@ class DeploymentLogMcpToolsIT {
             Map<String, McpSchema.Tool> tools = new HashMap<>();
             client.listTools().tools().forEach(tool -> tools.put(tool.name(), tool));
 
-            assertThat(tools).containsOnlyKeys("get_deployed_version", "get_components", "find_deployments");
+            assertThat(tools).containsOnlyKeys("get_systems", "get_deployed_version", "get_components", "find_deployments");
+            McpSchema.Tool getSystems = tools.get("get_systems");
+            assertThat(schemaProperties(getSystems)).isNullOrEmpty();
+            assertThat(getSystems.annotations().readOnlyHint()).isTrue();
             McpSchema.Tool getDeployedVersion = tools.get("get_deployed_version");
             assertThat(schemaProperties(getDeployedVersion)).containsOnlyKeys("componentName", "environment", "systemName");
             assertThat(requiredParameters(getDeployedVersion)).containsExactlyInAnyOrder("componentName", "environment");
             assertThat(getDeployedVersion.annotations().readOnlyHint()).isTrue();
             McpSchema.Tool getComponents = tools.get("get_components");
             assertThat(schemaProperties(getComponents))
-                    .containsOnlyKeys("environment", "systemName", "includeUndeployed", "offset", "limit");
-            assertThat(requiredParameters(getComponents)).isEmpty();
+                    .containsOnlyKeys("systemName", "environment", "includeUndeployed", "offset", "limit");
+            assertThat(requiredParameters(getComponents)).containsExactly("systemName");
             assertThat(getComponents.annotations().readOnlyHint()).isTrue();
             McpSchema.Tool findDeployments = tools.get("find_deployments");
             assertThat(schemaProperties(findDeployments)).containsOnlyKeys("systemName", "componentName", "environment",
@@ -105,19 +108,21 @@ class DeploymentLogMcpToolsIT {
     @Test
     void getDeployedVersion_readsTheCurrentVersionOfTheComponent() {
         String system = uniqueName("system");
-        String current = deploy(system, "service", "DEV", "1.0.0", DeploymentState.SUCCESS);
+        deploy(system, "service", "DEV", "1.0.0", DeploymentState.SUCCESS);
         deploy(system, "service", "DEV", "1.1.0", DeploymentState.STARTED);
 
-        JsonNode result = callSuccessfully("get_deployed_version",
+        McpTestClient.ToolResult raw = call("get_deployed_version",
                 Map.of("componentName", "service", "environment", "dev", "systemName", system));
+        JsonNode result = successful(raw);
 
         assertThat(result.get("status").asString()).isEqualTo("DEPLOYED");
         assertThat(result.get("version").asString()).as("a running deployment does not count yet").isEqualTo("1.0.0");
-        assertThat(result.get("deploymentId").asString()).isEqualTo(current);
+        assertThat(result.has("deploymentId")).as("find_deployments finds the deployment").isFalse();
         assertThat(result.get("environment").asString()).isEqualTo("DEV");
         assertThat(result.get("systemName").asString()).isEqualTo(system);
         assertThat(ZonedDateTime.parse(result.get("deployedAt").asString())).isNotNull();
-        assertThat(result.get("undeployedAt").isNull()).isTrue();
+        assertThat(result.has("undeployedAt")).as("fields without a value are left out").isFalse();
+        assertThat(raw.text()).doesNotContain("null");
         assertThat(result.get("source").get("name").asString()).isEqualTo("deploymentlog");
         assertThat(ZonedDateTime.parse(result.get("source").get("retrievedAt").asString())).isNotNull();
     }
@@ -147,9 +152,50 @@ class DeploymentLogMcpToolsIT {
         assertThat(firstPage.get("total").asLong()).isEqualTo(3);
         assertThat(firstPage.get("nextOffset").asLong()).isEqualTo(2);
         assertThat(entries(lastPage)).containsExactly("b/DEV/2.0.0");
-        assertThat(lastPage.get("nextOffset").isNull()).isTrue();
+        assertThat(lastPage.has("nextOffset")).isFalse();
         assertThat(entries(dev)).containsExactly("a/DEV/1.0.0", "b/DEV/2.0.0");
+        assertThat(firstPage.get("filters").get("systemName").asString()).isEqualTo(system);
+        assertThat(firstPage.get("filters").has("environment")).isFalse();
+        assertThat(dev.get("filters").get("environment").asString()).as("the stored name").isEqualTo("DEV");
+        assertThat(firstPage.get("items").get(0).has("systemName")).as("given once in the filters").isFalse();
+        assertThat(dev.get("items").get(0).has("environment")).as("given once in the filters").isFalse();
         assertThat(dev.get("source").get("name").asString()).isEqualTo("deploymentlog");
+    }
+
+    @Test
+    void getComponents_withoutSystemName_isRejected() {
+        McpTestClient.ToolResult missing = call("get_components", Map.of("environment", "DEV"));
+        McpTestClient.ToolResult blank = call("get_components", Map.of("systemName", " ", "environment", "DEV"));
+
+        assertThat(missing.isError()).isTrue();
+        assertThat(missing.text()).as("rejected by the input schema validation of the MCP SDK, before the tool runs")
+                .contains("systemName");
+        assertThat(blank.isError()).isTrue();
+        assertThat(blank.errorCode()).as("error text: %s", blank.text()).isEqualTo("INVALID_PARAMETER");
+        assertThat(blank.text()).contains("'systemName' is required");
+    }
+
+    @Test
+    void getSystems_listsTheSystems_withTheirDeployedComponentsPerEnvironment() {
+        String system = uniqueName("system");
+        deploy(system, "a", "DEV", "1.0.0", DeploymentState.SUCCESS);
+        deploy(system, "b", "DEV", "1.0.0", DeploymentState.SUCCESS);
+        deploy(system, "a", "REF", "1.0.0", DeploymentState.SUCCESS);
+        deploy(system, "c", "REF", "1.0.0", DeploymentState.STARTED);
+        String notYetDeployed = uniqueName("system");
+        deploy(notYetDeployed, "a", "DEV", "1.0.0", DeploymentState.STARTED);
+
+        McpTestClient.ToolResult raw = call("get_systems", Map.of());
+        JsonNode result = successful(raw);
+
+        JsonNode entry = systemEntry(result, system);
+        assertThat(entry.get("deployedComponents").get("DEV").asLong()).isEqualTo(2);
+        assertThat(entry.get("deployedComponents").get("REF").asLong()).as("a running deployment does not count yet").isEqualTo(1);
+        assertThat(entry.has("aliases")).as("no aliases, left out").isFalse();
+        assertThat(systemEntry(result, notYetDeployed).has("deployedComponents")).isFalse();
+        assertThat(result.get("total").asInt()).isEqualTo(result.get("items").size());
+        assertThat(result.get("source").get("name").asString()).isEqualTo("deploymentlog");
+        assertThat(raw.text()).doesNotContain("null");
     }
 
     @Test
@@ -179,6 +225,12 @@ class DeploymentLogMcpToolsIT {
         assertThat(ids(byIssue)).containsExactly(running, second, first);
         assertThat(ids(successfulOnDev)).containsExactly(first);
         assertThat(byIssue.get("source").get("name").asString()).isEqualTo("deploymentlog");
+        assertThat(newest.has("systemName") || newest.has("componentName")).as("given once in the filters").isFalse();
+        assertThat(history.get("filters").get("componentName").asString()).isEqualTo("service");
+        assertThat(byIssue.get("filters").get("jiraIssue").asString()).as("normalized").isEqualTo(issue);
+        assertThat(byIssue.get("items").get(0).get("systemName").asString()).isEqualTo(system);
+        assertThat(successfulOnDev.get("filters").get("environment").asString()).isEqualTo("DEV");
+        assertThat(successfulOnDev.get("items").get(0).has("state")).isFalse();
     }
 
     @Test
@@ -219,7 +271,8 @@ class DeploymentLogMcpToolsIT {
         for (Method query : List.of(
                 DeploymentHistoryQueries.class.getMethod("findDeployments", DeploymentFilters.class, long.class, int.class),
                 DeploymentLogQueries.class.getMethod("getDeployedVersion", String.class, String.class, String.class),
-                DeploymentLogQueries.class.getMethod("getComponents", String.class, String.class, boolean.class, long.class, int.class))) {
+                DeploymentLogQueries.class.getMethod("getComponents", String.class, String.class, boolean.class, long.class, int.class),
+                DeploymentLogQueries.class.getMethod("getSystems"))) {
             assertThat(transactionAttributeSource.getTransactionAttribute(query, query.getDeclaringClass()).getTimeout())
                     .as("%s: timeout placeholder resolved", query.getName()).isEqualTo(4);
         }
@@ -260,14 +313,29 @@ class DeploymentLogMcpToolsIT {
     }
 
     private JsonNode callSuccessfully(String tool, Map<String, Object> arguments) {
-        McpTestClient.ToolResult result = call(tool, arguments);
-        assertThat(result.isError()).as("%s %s failed: %s", tool, arguments, result.text()).isFalse();
+        return successful(call(tool, arguments));
+    }
+
+    private JsonNode successful(McpTestClient.ToolResult result) {
+        assertThat(result.isError()).as("tool call failed: %s", result.text()).isFalse();
         return objectMapper.readTree(result.text());
     }
 
+    private static JsonNode systemEntry(JsonNode systems, String name) {
+        return systems.get("items").valueStream()
+                .filter(item -> item.get("name").asString().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("system " + name + " not listed"));
+    }
+
+    /**
+     * The entries as component/environment/version; the environment is taken from the filters if it is one.
+     */
     private static List<String> entries(JsonNode page) {
+        JsonNode filters = page.get("filters");
         return page.get("items").valueStream()
-                .map(item -> item.get("componentName").asString() + "/" + item.get("environment").asString() + "/"
+                .map(item -> item.get("componentName").asString() + "/"
+                        + (item.has("environment") ? item : filters).get("environment").asString() + "/"
                         + item.get("version").asString())
                 .toList();
     }

@@ -21,4 +21,8 @@ interface JpaSystemRepository extends CrudRepository<System, UUID> {
     @EntityGraph(attributePaths = "systemGroup")
     @Query("select system from System system")
     List<System> findAllWithSystemGroup();
+
+    @EntityGraph(attributePaths = "aliases")
+    @Query("select system from System system")
+    List<System> findAllWithAliases();
 }

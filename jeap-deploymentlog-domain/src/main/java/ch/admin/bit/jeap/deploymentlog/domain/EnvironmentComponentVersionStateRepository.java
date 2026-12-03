@@ -53,6 +53,12 @@ public interface EnvironmentComponentVersionStateRepository {
     long countDeployedComponents(Environment environment, System system, boolean includeUndeployed);
 
     /**
+     * The number of components currently deployed per system and environment. Undeployed components (tombstones)
+     * are not counted; a system and environment without any deployed component has no entry.
+     */
+    List<DeployedComponentCount> countDeployedComponentsPerSystemAndEnvironment();
+
+    /**
      * Deletes the tombstones of components undeployed before the given instant, so they are no longer reported
      * as undeployed at all. Returns the number of tombstones deleted.
      */

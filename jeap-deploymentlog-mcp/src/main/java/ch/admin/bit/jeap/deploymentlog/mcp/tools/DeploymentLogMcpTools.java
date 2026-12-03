@@ -34,9 +34,10 @@ public class DeploymentLogMcpTools {
     public static final String GET_DEPLOYED_VERSION = "get_deployed_version";
     public static final String GET_COMPONENTS = "get_components";
     public static final String FIND_DEPLOYMENTS = "find_deployments";
+    public static final String GET_SYSTEMS = "get_systems";
 
     static final int GET_COMPONENTS_DEFAULT_LIMIT = 100;
-    static final int GET_COMPONENTS_MAX_LIMIT = 500;
+    static final int GET_COMPONENTS_MAX_LIMIT = 200;
     static final int FIND_DEPLOYMENTS_DEFAULT_LIMIT = 20;
     static final int FIND_DEPLOYMENTS_MAX_LIMIT = 100;
     static final long FIND_DEPLOYMENTS_MAX_OFFSET = 10_000;
@@ -76,20 +77,20 @@ public class DeploymentLogMcpTools {
 
     @McpTool(name = GET_COMPONENTS, title = "List deployed components",
             description = """
-                    Lists the components (microservices) deployed on an environment (stage) and/or of a system, with \
-                    the currently deployed version per environment and the time the deployment completed. At least \
-                    one of environment and systemName is required. Entries are ordered by system, component and \
-                    environment staging order. The result is paginated: total is the number of all matching \
-                    entries; while nextOffset is set, call again with offset=nextOffset to get the next page.""",
+                    Lists the components (microservices) of a system with the currently deployed version per \
+                    environment (stage) and the time the deployment completed, optionally only for one environment. \
+                    Use get_systems to find the system name. Entries are ordered by component and environment \
+                    staging order. filters gives the system (its stored name) and the environment once; they are \
+                    left out of the entries. The result is paginated: total is the number of all matching entries; \
+                    while nextOffset is set, call again with offset=nextOffset to get the next page.""",
             annotations = @McpTool.McpAnnotations(title = "List deployed components", readOnlyHint = true,
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
-    public ResultPage<DeployedComponent> getComponents(
+    public ResultPage<DeployedComponent, ComponentFilters> getComponents(
+            @McpToolParam(description = SYSTEM_NAME_DESCRIPTION + " The system whose components are listed.")
+            String systemName,
             @McpToolParam(required = false, description = ENVIRONMENT_DESCRIPTION
                     + " Restricts the list to this environment.")
             String environment,
-            @McpToolParam(required = false, description = SYSTEM_NAME_DESCRIPTION
-                    + " Restricts the list to the components of this system.")
-            String systemName,
             @McpToolParam(required = false, description = """
                     Also list components that have been undeployed from an environment (status UNDEPLOYED). \
                     Default false.""")
@@ -99,15 +100,26 @@ public class DeploymentLogMcpTools {
             @McpToolParam(required = false, description = "Maximum number of entries to return, 1 to "
                     + GET_COMPONENTS_MAX_LIMIT + ". Default " + GET_COMPONENTS_DEFAULT_LIMIT + ".")
             Integer limit) {
+        String system = ToolParameters.requiredName("systemName", systemName);
         String environmentName = ToolParameters.optionalName("environment", environment);
-        String system = ToolParameters.optionalName("systemName", systemName);
-        if (environmentName == null && system == null) {
-            throw ToolParameters.invalid("Pass at least one of the parameters 'environment' and 'systemName'.");
-        }
         long firstEntry = ToolParameters.offset(offset);
         int maxEntries = ToolParameters.limit(limit, GET_COMPONENTS_DEFAULT_LIMIT, GET_COMPONENTS_MAX_LIMIT);
-        return fromSource(() -> queries.getComponents(environmentName, system, Boolean.TRUE.equals(includeUndeployed),
+        return fromSource(() -> queries.getComponents(system, environmentName, Boolean.TRUE.equals(includeUndeployed),
                 firstEntry, maxEntries));
+    }
+
+    @McpTool(name = GET_SYSTEMS, title = "List systems",
+            description = """
+                    Lists all systems recorded in the Deployment Log with their aliases and the number of components \
+                    currently deployed on each environment (stage). Use it to find the systemName for the other \
+                    tools, or for an overview of what is deployed where; get_components lists the components of one \
+                    system. Entries are ordered by name. An environment without a deployed component of the system \
+                    is left out of deployedComponents, a system without any deployed component has no \
+                    deployedComponents. The list is complete, not paginated.""",
+            annotations = @McpTool.McpAnnotations(title = "List systems", readOnlyHint = true,
+                    destructiveHint = false, idempotentHint = true, openWorldHint = false))
+    public SystemList getSystems() {
+        return fromSource(queries::getSystems);
     }
 
     @McpTool(name = FIND_DEPLOYMENTS, title = "Find deployments",
@@ -116,14 +128,16 @@ public class DeploymentLogMcpTools {
                     component, environment (stage), version, Jira issue, time range and state, and so returns the \
                     deployment history, e.g. of a component on an environment or of a Jira issue across all \
                     environments. All given filters must match; at least one is required. Each entry has its \
-                    version, environment, state, start and end time and the Jira issues of its changelog. Entries \
+                    deploymentId, version, environment, state, start and end time and the Jira issues of its \
+                    changelog; filters gives the applied filters with the stored names once, and the fields they \
+                    fix (system, component, environment, version, state) are left out of the entries. Entries \
                     are ordered newest first by start time, then by deploymentId. The result is paginated: total \
                     is the number of all matching entries; while nextOffset is set, call again with \
                     offset=nextOffset. To keep the pages stable while new deployments are recorded, pass \
                     source.retrievedAt of the first page as 'to' in the following calls.""",
             annotations = @McpTool.McpAnnotations(title = "Find deployments", readOnlyHint = true,
                     destructiveHint = false, idempotentHint = true, openWorldHint = false))
-    public ResultPage<FoundDeployment> findDeployments(
+    public ResultPage<FoundDeployment, DeploymentFilters> findDeployments(
             @McpToolParam(required = false, description = SYSTEM_NAME_DESCRIPTION)
             String systemName,
             @McpToolParam(required = false, description = "Name of the component (microservice). Matched exactly, case-sensitive.")

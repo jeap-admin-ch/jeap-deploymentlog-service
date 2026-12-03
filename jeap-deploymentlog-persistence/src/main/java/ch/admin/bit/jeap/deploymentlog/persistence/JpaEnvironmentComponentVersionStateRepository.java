@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.deploymentlog.persistence;
 
 import ch.admin.bit.jeap.deploymentlog.domain.Component;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentVersionSummary;
+import ch.admin.bit.jeap.deploymentlog.domain.DeployedComponentCount;
 import ch.admin.bit.jeap.deploymentlog.domain.Environment;
 import ch.admin.bit.jeap.deploymentlog.domain.EnvironmentComponentVersionState;
 import org.springframework.data.domain.Pageable;
@@ -89,4 +90,13 @@ public interface JpaEnvironmentComponentVersionStateRepository extends CrudRepos
                                  @Param("filterBySystem") boolean filterBySystem,
                                  @Param("systemId") UUID systemId,
                                  @Param("includeUndeployed") boolean includeUndeployed);
+
+    @Query("""
+            select c.system.id as systemId, ecvs.environment.id as environmentId, count(ecvs) as componentCount \
+            from EnvironmentComponentVersionState ecvs \
+            join ecvs.component c \
+            where ecvs.deployment.sequence <> ch.admin.bit.jeap.deploymentlog.domain.DeploymentSequence.UNDEPLOYED \
+            group by c.system.id, ecvs.environment.id
+            """)
+    List<DeployedComponentCount> countDeployedComponentsPerSystemAndEnvironment();
 }

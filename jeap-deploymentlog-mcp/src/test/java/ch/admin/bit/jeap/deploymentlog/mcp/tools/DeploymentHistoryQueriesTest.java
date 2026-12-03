@@ -15,6 +15,7 @@ import java.time.ZonedDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -36,8 +37,11 @@ class DeploymentHistoryQueriesTest {
         when(names.component(system, "service")).thenReturn(service);
         when(deploymentService.searchDeployments(any(), any())).thenReturn(new PageImpl<>(List.of()));
 
-        queries.findDeployments(new DeploymentFilters("JME-ALIAS", "service", "dev", "1.2.3", "JEAP-1", from, null,
-                DeploymentState.SUCCESS), 30, 15);
+        ResultPage<FoundDeployment, DeploymentFilters> page = queries.findDeployments(new DeploymentFilters("JME-ALIAS",
+                "service", "dev", "1.2.3", "JEAP-1", from, null, DeploymentState.SUCCESS), 30, 15);
+
+        assertThat(page.filters()).as("echoed with the stored names")
+                .isEqualTo(new DeploymentFilters("jme", "service", "DEV", "1.2.3", "JEAP-1", from, null, DeploymentState.SUCCESS));
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
         verify(deploymentService).searchDeployments(eq(new DeploymentSearchCriteria(from, null, "DEV", "jme", "service",
@@ -77,10 +81,14 @@ class DeploymentHistoryQueriesTest {
         when(deploymentService.searchDeployments(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(deployment), new OffsetLimitPageRequest(5, 1), 7));
 
-        ResultPage<FoundDeployment> page = queries.findDeployments(
+        ResultPage<FoundDeployment, DeploymentFilters> page = queries.findDeployments(
                 new DeploymentFilters("jme", null, null, null, null, null, null, null), 5, 1);
 
         assertThat(page.items()).extracting(FoundDeployment::deploymentId).containsExactly("d1");
+        assertThat(page.items()).extracting(FoundDeployment::systemName, FoundDeployment::componentName,
+                        FoundDeployment::environment, FoundDeployment::version)
+                .as("the filtered system is left out, the other fields are kept")
+                .containsExactly(tuple(null, "service", "DEV", "1.0.0"));
         assertThat(page.total()).isEqualTo(7);
         assertThat(page.nextOffset()).isEqualTo(6);
         assertThat(page.source().name()).isEqualTo("deploymentlog-test");

@@ -50,6 +50,11 @@ public class SystemRepositoryImpl implements SystemRepository {
     }
 
     @Override
+    public List<System> findAllWithAliases() {
+        return jpaSystemRepository.findAllWithAliases();
+    }
+
+    @Override
     public List<UUID> getAllSystemIds() {
         return jpaSystemRepository.getAllSystemIds();
     }

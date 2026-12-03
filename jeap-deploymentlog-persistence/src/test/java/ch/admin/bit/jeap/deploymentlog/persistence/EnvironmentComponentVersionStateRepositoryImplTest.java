@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
@@ -240,6 +241,30 @@ class EnvironmentComponentVersionStateRepositoryImplTest {
         assertThat(environmentComponentVersionStateRepository.countDeployedComponents(null, null, true)).isEqualTo(3);
         assertThat(environmentComponentVersionStateRepository.countDeployedComponents(null, null, false)).isEqualTo(2);
         assertThat(environmentComponentVersionStateRepository.countDeployedComponents(environmentDev, systemA, false)).isEqualTo(1);
+    }
+
+    @Test
+    void countDeployedComponentsPerSystemAndEnvironment_countsTheDeployedComponents_withoutTombstones() {
+        Component systemAMicroserviceC = componentRepository.save(new Component("Microservice C", systemA));
+        Deployment deploymentDevAC = deploymentRepository.save(TestDataFactory.createDeployment(environmentDev, systemAMicroserviceC,
+                ZonedDateTime.now(), TestDataFactory.createDeploymentTarget()));
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(deploymentDevAA));
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(deploymentDevAC));
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(deploymentRefAA));
+        Deployment undeploymentDevBB = deploymentRepository.save(TestDataFactory.createDeployment(environmentDev, systemBMicroserviceB,
+                ZonedDateTime.now(), "(undeployed)", TestDataFactory.createDeploymentTarget(), DeploymentSequence.UNDEPLOYED));
+        environmentComponentVersionStateRepository.save(EnvironmentComponentVersionState.fromDeployment(undeploymentDevBB));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(environmentComponentVersionStateRepository.countDeployedComponentsPerSystemAndEnvironment())
+                .filteredOn(count -> count.getSystemId().equals(systemA.getId()) || count.getSystemId().equals(systemB.getId()))
+                .extracting(DeployedComponentCount::getSystemId, DeployedComponentCount::getEnvironmentId,
+                        DeployedComponentCount::getComponentCount)
+                .as("system B has only a tombstone, so no entry")
+                .containsExactlyInAnyOrder(
+                        tuple(systemA.getId(), environmentDev.getId(), 2L),
+                        tuple(systemA.getId(), environmentRef.getId(), 1L));
     }
 
     @Test

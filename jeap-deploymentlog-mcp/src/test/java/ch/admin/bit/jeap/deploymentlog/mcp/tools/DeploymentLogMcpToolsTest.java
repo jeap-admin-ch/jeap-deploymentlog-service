@@ -9,6 +9,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionTimedOutException;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,7 +25,7 @@ class DeploymentLogMcpToolsTest {
     @Test
     void getDeployedVersion_passesTrimmedNamesAndNoSystem() {
         DeployedVersion expected = new DeployedVersion("system", "service", "DEV", DeploymentStatus.NOT_DEPLOYED,
-                null, null, null, null, null);
+                null, null, null, null);
         when(queries.getDeployedVersion("service", "DEV", null)).thenReturn(expected);
 
         assertThat(tools.getDeployedVersion(" service ", "DEV\t", "  ")).isSameAs(expected);
@@ -46,7 +47,23 @@ class DeploymentLogMcpToolsTest {
         when(queries.getComponents(any(), any(), anyBoolean(), anyLong(), anyInt()))
                 .thenThrow(new CannotCreateTransactionException("no connection"));
 
-        assertThatThrownBy(() -> tools.getComponents("DEV", null, null, null, null))
+        assertThatThrownBy(() -> tools.getComponents("system", "DEV", null, null, null))
+                .isInstanceOfSatisfying(McpToolException.class, e -> assertThat(e.getCode()).isEqualTo("SOURCE_UNAVAILABLE"));
+    }
+
+    @Test
+    void getSystems_returnsTheSystemsOfTheQuery() {
+        SystemList expected = SystemList.of(List.of(), null);
+        when(queries.getSystems()).thenReturn(expected);
+
+        assertThat(tools.getSystems()).isSameAs(expected);
+    }
+
+    @Test
+    void getSystems_reportsAFailingDatabaseAsSourceUnavailable() {
+        when(queries.getSystems()).thenThrow(new DataAccessResourceFailureException("connection refused"));
+
+        assertThatThrownBy(tools::getSystems)
                 .isInstanceOfSatisfying(McpToolException.class, e -> assertThat(e.getCode()).isEqualTo("SOURCE_UNAVAILABLE"));
     }
 
@@ -78,15 +95,22 @@ class DeploymentLogMcpToolsTest {
 
     @Test
     void getComponents_appliesTheDefaultPaging() {
-        tools.getComponents(null, "system", null, null, null);
+        tools.getComponents(" system ", null, null, null, null);
 
-        verify(queries).getComponents(null, "system", false, 0, DeploymentLogMcpTools.GET_COMPONENTS_DEFAULT_LIMIT);
+        verify(queries).getComponents("system", null, false, 0, DeploymentLogMcpTools.GET_COMPONENTS_DEFAULT_LIMIT);
     }
 
     @Test
-    void getComponents_requiresAtLeastOneFilter() {
-        assertThatThrownBy(() -> tools.getComponents(" ", null, true, 0, 10))
-                .isInstanceOfSatisfying(McpToolException.class, e -> assertThat(e.getCode()).isEqualTo("INVALID_PARAMETER"));
+    void getComponents_passesTheEnvironmentFilter() {
+        tools.getComponents("system", " dev ", true, 5, 10);
+
+        verify(queries).getComponents("system", "dev", true, 5, 10);
+    }
+
+    @Test
+    void getComponents_requiresTheSystemName_evenWithAnEnvironment() {
+        assertInvalid(() -> tools.getComponents(null, "DEV", true, 0, 10), "'systemName' is required");
+        assertInvalid(() -> tools.getComponents(" ", "DEV", true, 0, 10), "'systemName' is required");
         verifyNoInteractions(queries);
     }
 
