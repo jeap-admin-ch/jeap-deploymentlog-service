@@ -13,9 +13,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The tool results as Spring AI writes them: it serializes the return value of an {@code @McpTool} method with its
- * own mapper ({@link JsonHelper}), not with the mapper of the application, so only the annotations of the result
- * records decide which fields are written.
+ * The tool results as Spring AI writes them: its tool callback serializes the return value of an {@code @McpTool}
+ * method with a {@code new JsonHelper()} (Spring AI's JVM-wide default mapper), not with the mapper of the
+ * application, so only the annotations of the result records decide which fields are written. This test uses a
+ * {@link JsonHelper} created the same way.
  */
 class ToolResultJsonTest {
 

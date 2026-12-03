@@ -74,8 +74,9 @@ Seven Maven modules in a clean-architecture layering (depend downward):
   filters once, and the entries leave out the fields they fix via `withoutFilteredFields`), `SourceProvider`.
   Business errors are `McpToolException` codes (`ToolErrorCodes`); DB failures map to `SOURCE_UNAVAILABLE`, query
   timeouts to `TIMEOUT`. Default concurrency limits stay below the Hikari pool (10). Tool results are serialized by
-  Spring AI's own static Jackson mapper (`JsonHelper`), not the application's, so `spring.jackson.*` has no effect on
-  them: annotate the result records (`@JsonInclude(NON_NULL)`, no `null` in results; `ToolResultJsonTest`). A missing
+  Spring AI itself: its tool callback keeps a `JsonHelper` instance in a static field, which wraps Spring AI's
+  JVM-wide default `JsonMapper` (`JacksonUtils.getDefaultJsonMapper()`), not the application's, so `spring.jackson.*`
+  has no effect on them: annotate the result records (`@JsonInclude(NON_NULL)`, no `null` in results; `ToolResultJsonTest`). A missing
   required tool parameter is rejected by the MCP SDK's schema validation before the tool runs (no error `code`). See
   `docs/mcp.md`.
 

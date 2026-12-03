@@ -108,6 +108,15 @@ class DeploymentLogMcpToolsTest {
     }
 
     @Test
+    void getComponents_acceptsPagesOfUpTo200Entries() {
+        tools.getComponents("system", null, null, null, 200);
+
+        verify(queries).getComponents("system", null, false, 0, 200);
+        assertInvalid(() -> tools.getComponents("system", null, null, null, 201), "between 1 and 200");
+        verifyNoMoreInteractions(queries);
+    }
+
+    @Test
     void getComponents_requiresTheSystemName_evenWithAnEnvironment() {
         assertInvalid(() -> tools.getComponents(null, "DEV", true, 0, 10), "'systemName' is required");
         assertInvalid(() -> tools.getComponents(" ", "DEV", true, 0, 10), "'systemName' is required");
