@@ -439,6 +439,30 @@ class DeploymentRepositoryImplTest {
                 .containsExactly(ownProject.getId());
     }
 
+    /**
+     * The flat projection the docs API's Jira projects index derives its distinct project keys from, computing each
+     * project one at a time instead of loading every deployment with a Jira issue, of every project, at once.
+     */
+    @Test
+    void findsDistinctJiraIssueKeys_acrossProjectsAndRepeatedOnTheSameIssue() {
+        Environment environment = environmentRepository.save(new Environment("DISTINCT-KEYS"));
+        System system = systemRepository.save(new System("System D"));
+        Component component = componentRepository.save(new Component("component", system));
+        ZonedDateTime now = ZonedDateTime.now();
+
+        deploymentRepository.save(deploymentWithIssue(environment, component, now.minusDays(1), "JEAP-1",
+                Set.of(DeploymentType.CODE)));
+        // A later deployment naming the same issue again must not duplicate it in the projection
+        deploymentRepository.save(deploymentWithIssue(environment, component, now, "JEAP-1",
+                Set.of(DeploymentType.CODE)));
+        deploymentRepository.save(deploymentWithIssue(environment, component, now, "OPS-7",
+                Set.of(DeploymentType.CODE)));
+
+        assertThat(deploymentRepository.findDistinctJiraIssueKeys())
+                .contains("JEAP-1", "OPS-7")
+                .containsOnlyOnce("JEAP-1");
+    }
+
     @Test
     void existsCodeDeploymentForComponentDistinguishesConfigCodeAndMixedDeployments() {
         Environment environment = environmentRepository.save(new Environment("CODE-CHECK"));

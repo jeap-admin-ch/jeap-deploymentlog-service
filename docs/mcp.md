@@ -187,8 +187,7 @@ blank one is reported as `INVALID_PARAMETER`.
 
 - **No authentication**: the MCP endpoint is deliberately open. The module enables anonymous access
   (`jeap.mcp.security.anonymous-access: true`) and declares the tools with `@PreAuthorize("permitAll()")`, so an MCP
-  client needs neither a token nor credentials, and the instance does not need to be a jEAP OAuth2 resource server.
-  No OAuth protected resource metadata is published, so clients do not start an OAuth sign-in.
+  client needs neither a token nor credentials.
 - **No authorization**: every caller who can reach the endpoint may read the deployment state and history of all
   systems of the instance; they are not considered confidential between the teams using an instance.
   `find_deployments` returns `startedBy`, which the REST read API exposes as well; it is usually a technical user,
@@ -197,9 +196,11 @@ blank one is reported as `INVALID_PARAMETER`.
 - **Network access** therefore decides who can call the tools. Restrict access to `/mcp` at the ingress or API
   gateway where needed; per-client rate limits belong there as well (see the jEAP MCP starter).
 - The REST API (`/api/**`) keeps its HTTP basic authentication; opening the MCP endpoint does not open it.
-- If the instance is configured as a jEAP OAuth2 resource server anyway, the endpoint stays open, but the starter
-  then also requires `jeap.mcp.security.resource-uri`, publishes the OAuth metadata at
-  `/.well-known/oauth-protected-resource` and rejects a request carrying an invalid token with `401`.
+- **OAuth2 resource server**: since 18.0.0 every instance is a jEAP OAuth2 resource server, for the
+  [docs API](docs-api.md). The MCP endpoint stays open, but the starter then requires `jeap.mcp.security.resource-uri`
+  (the external URL of the MCP endpoint; without it the instance does not start), publishes the OAuth protected
+  resource metadata at `/.well-known/oauth-protected-resource` and rejects a request carrying an invalid or expired
+  token with `401`. A client calling without a token is not challenged.
 
 ## Setting up an instance
 
@@ -213,8 +214,11 @@ blank one is reported as `INVALID_PARAMETER`.
    </dependency>
    ```
 
-2. Route `/mcp` to the instance, and restrict access to it at the ingress or API gateway where needed (see
-   [Security](#security)). No security configuration is needed: the endpoint is open with the defaults below.
+2. Set `jeap.mcp.security.resource-uri` to the external URL of the MCP endpoint, e.g.
+   `https://deploymentlog.example.com/deploymentlog-service/mcp`. The jEAP MCP starter requires it because every
+   instance is an OAuth2 resource server (see [Security](#security)); otherwise the endpoint is open with the defaults
+   below.
+3. Route `/mcp` to the instance, and restrict access to it at the ingress or API gateway where needed.
 
 ### Defaults
 
@@ -289,9 +293,10 @@ rolled out.
 ## Testing
 
 `DeploymentLogMcpToolsIT` tests the module the way an AI client uses it: over HTTP with the MCP client of the MCP Java
-SDK, without any credentials, against an instance that is no OAuth2 resource server. It covers what only the
-assembled application shows (tool schemas, the open endpoint without OAuth metadata, the error contract, the REST API
-still requiring basic authentication next to the MCP endpoint); the tool logic itself is covered by unit tests.
+SDK, without any credentials, against an instance that is an OAuth2 resource server for its docs API. It covers what
+only the assembled application shows (tool schemas, the open endpoint, the OAuth metadata and the rejection of an
+invalid token, the error contract, the REST API still requiring basic authentication next to the MCP endpoint); the
+tool logic itself is covered by unit tests.
 
 ## Related
 

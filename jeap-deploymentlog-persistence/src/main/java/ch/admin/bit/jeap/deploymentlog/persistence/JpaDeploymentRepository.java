@@ -306,4 +306,24 @@ interface JpaDeploymentRepository extends CrudRepository<Deployment, UUID>, JpaS
             where issueKey in :issueKeys
             """)
     List<Deployment> findDeploymentsForJiraIssues(@Param("issueKeys") Set<String> normalizedIssueKeys);
+
+    // A flat projection, not loading the deployments: cheap input to the Jira projects index, computed project by
+    // project instead of loading every deployment with a Jira issue, of every project, at once
+    @Query("""
+            select distinct issueKey from Deployment d
+            join d.changelog c
+            join c.jiraIssueKeys issueKey
+            """)
+    List<String> findDistinctJiraIssueKeys();
+
+    @Query("""
+            select distinct d from Deployment d
+            join fetch d.environment
+            join fetch d.changelog c
+            join fetch c.jiraIssueKeys
+            left join fetch d.deploymentTypes
+            where exists (select issueKey from Changelog changelog join changelog.jiraIssueKeys issueKey
+                          where changelog = c and issueKey like :issueKeyPattern escape '!')
+            """)
+    List<Deployment> findAllDeploymentsWithJiraIssuesMatching(@Param("issueKeyPattern") String issueKeyPattern);
 }

@@ -132,6 +132,14 @@ spring:
     password: ${DB_PASSWORD}
 
 jeap:
+  security:
+    oauth2:
+      resourceserver:
+        # Required: the docs API (/docs-api) is an OAuth2 resource server with the semantic role
+        # <system-name>_@deployment-documentation_#read
+        system-name: "my-system"
+        authorization-server:
+          issuer: "https://auth.example.com/realms/my-realm"
   deploymentlog:
     # Prefix a confluence page id is appended to, used for the /api/deployment-doc redirect
     # and for the remote links written into jira issues

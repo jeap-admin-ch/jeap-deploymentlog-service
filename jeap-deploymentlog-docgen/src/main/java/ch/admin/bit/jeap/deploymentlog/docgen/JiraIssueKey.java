@@ -10,9 +10,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Slf4j
-final class JiraIssueKey {
+public final class JiraIssueKey {
 
-    private static final Pattern PATTERN = Pattern.compile("^([A-Z][A-Z0-9_]*)-([1-9][0-9]*)$");
+    private static final Pattern PATTERN = Pattern.compile("^([A-Z][A-Z\\d_]*)-([1-9]\\d*)$");
+    private static final Pattern PROJECT_KEY = Pattern.compile("^[A-Z][A-Z\\d_]*$");
     private static final int WARNED_INVALID_KEYS_LIMIT = 256;
     private static final Map<String, Boolean> WARNED_INVALID_KEYS = new LinkedHashMap<>(
             WARNED_INVALID_KEYS_LIMIT + 1, 0.75f, true) {
@@ -25,7 +26,15 @@ final class JiraIssueKey {
     private JiraIssueKey() {
     }
 
-    static Optional<Parsed> parse(String rawKey) {
+    /**
+     * Whether {@code normalizedKey} can be the project of an issue key, e.g. a key a caller asks for. Unlike
+     * {@link #parse}, it logs nothing: the value is not stored data.
+     */
+    public static boolean isProjectKey(String normalizedKey) {
+        return normalizedKey != null && PROJECT_KEY.matcher(normalizedKey).matches();
+    }
+
+    public static Optional<Parsed> parse(String rawKey) {
         String normalized = rawKey == null ? "" : rawKey.trim().toUpperCase(Locale.ROOT);
         Matcher matcher = PATTERN.matcher(normalized);
         if (!matcher.matches()) {
@@ -51,6 +60,6 @@ final class JiraIssueKey {
         return sanitized.length() <= 80 ? sanitized : sanitized.substring(0, 80) + "...";
     }
 
-    record Parsed(String issueKey, String projectKey) {
+    public record Parsed(String issueKey, String projectKey) {
     }
 }

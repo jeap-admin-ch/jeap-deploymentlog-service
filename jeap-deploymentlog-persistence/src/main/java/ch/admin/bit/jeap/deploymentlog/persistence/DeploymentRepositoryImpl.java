@@ -1,45 +1,24 @@
 package ch.admin.bit.jeap.deploymentlog.persistence;
 
-import ch.admin.bit.jeap.deploymentlog.domain.Component;
-import ch.admin.bit.jeap.deploymentlog.domain.Changelog;
-import ch.admin.bit.jeap.deploymentlog.domain.Deployment;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentMetricIdentity;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentMetricValue;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentRepository;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentState;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentSearchCriteria;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentTerminalMetricEvent;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentType;
-import ch.admin.bit.jeap.deploymentlog.domain.Environment;
+import ch.admin.bit.jeap.deploymentlog.domain.*;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Join;
-import jakarta.persistence.criteria.CriteriaBuilder;
-import jakarta.persistence.criteria.CriteriaQuery;
-import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.SetJoin;
-import jakarta.persistence.criteria.Subquery;
+import jakarta.persistence.criteria.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-@org.springframework.stereotype.Component
+@Repository
 @RequiredArgsConstructor
 public class DeploymentRepositoryImpl implements DeploymentRepository {
 
@@ -107,8 +86,59 @@ public class DeploymentRepositoryImpl implements DeploymentRepository {
     }
 
     @Override
+    public List<Deployment> findAllById(Collection<UUID> deploymentIds) {
+        List<Deployment> deployments = new ArrayList<>();
+        jpaDeploymentRepository.findAllById(deploymentIds).forEach(deployments::add);
+        return deployments;
+    }
+
+    @Override
     public Optional<Deployment> findByExternalId(String externalId) {
         return jpaDeploymentRepository.findByExternalId(externalId);
+    }
+
+    @Override
+    public List<Deployment> findStartedBetween(ZonedDateTime from, ZonedDateTime to) {
+        return entityManager.createQuery("""
+                        select d from Deployment d
+                        join fetch d.componentVersion cv
+                        join fetch cv.component c
+                        join fetch c.system
+                        join fetch d.environment
+                        left join fetch d.changelog
+                        where d.startedAt >= :from and d.startedAt < :to
+                        order by d.startedAt, d.externalId
+                        """, Deployment.class)
+                .setParameter("from", from)
+                .setParameter("to", to)
+                .getResultList();
+    }
+
+    @Override
+    public List<UUID> findIdsByDeploymentUnitCoordinates(String coordinates) {
+        return entityManager.createQuery("""
+                        select d.id from Deployment d where d.componentVersion.deploymentUnit.coordinates = :coordinates
+                        """, UUID.class)
+                .setParameter("coordinates", coordinates)
+                .getResultList();
+    }
+
+    @Override
+    public List<UUID> findIdsByReferenceIdentifier(String referenceIdentifier) {
+        return entityManager.createQuery("""
+                        select d.id from Deployment d join d.referenceIdentifiers r where r = :referenceIdentifier
+                        """, UUID.class)
+                .setParameter("referenceIdentifier", referenceIdentifier)
+                .getResultList();
+    }
+
+    @Override
+    public List<UUID> findIdsBySystemId(UUID systemId) {
+        return entityManager.createQuery("""
+                        select d.id from Deployment d where d.componentVersion.component.system.id = :systemId
+                        """, UUID.class)
+                .setParameter("systemId", systemId)
+                .getResultList();
     }
 
     @Override
@@ -472,6 +502,19 @@ public class DeploymentRepositoryImpl implements DeploymentRepository {
                                                                                 ZonedDateTime startedAt) {
         return jpaDeploymentRepository.findDeploymentsWithJiraIssuesMatchingStartedAtOrAfter(
                 projectKey.trim().toUpperCase(Locale.ROOT) + "-%", startedAt);
+    }
+
+    @Override
+    public List<String> findDistinctJiraIssueKeys() {
+        return jpaDeploymentRepository.findDistinctJiraIssueKeys();
+    }
+
+    @Override
+    public List<Deployment> findAllDeploymentsWithJiraIssuesOfProject(String projectKey) {
+        // The key is matched literally: '_' (allowed in project keys) and '%' are no wildcards here
+        String literalKey = projectKey.trim().toUpperCase(Locale.ROOT)
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return jpaDeploymentRepository.findAllDeploymentsWithJiraIssuesMatching(literalKey + "-%");
     }
 
     @Override

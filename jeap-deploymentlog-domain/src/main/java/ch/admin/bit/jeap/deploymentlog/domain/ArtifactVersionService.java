@@ -3,18 +3,20 @@ package ch.admin.bit.jeap.deploymentlog.domain;
 import ch.admin.bit.jeap.db.tx.TransactionalReadReplica;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 import java.util.UUID;
 
-@Component
+@Service
 @RequiredArgsConstructor
 @Slf4j
 public class ArtifactVersionService {
 
     private final ArtifactVersionRepository artifactVersionRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @TransactionalReadReplica
     public Optional<ArtifactVersion> findById(UUID id) {
@@ -30,6 +32,8 @@ public class ArtifactVersionService {
                 .buildJobLink(buildJobLink)
                 .build();
         artifactVersionRepository.save(artifactVersion);
+        // The build job link is joined to the deployments by coordinates when read, so theirs changes
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.coordinates(coordinates));
     }
 
 }

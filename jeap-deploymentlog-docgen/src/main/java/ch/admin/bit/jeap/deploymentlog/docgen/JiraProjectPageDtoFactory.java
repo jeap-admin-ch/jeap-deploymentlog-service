@@ -5,9 +5,10 @@ import ch.admin.bit.jeap.deploymentlog.docgen.model.JiraProjectPageDto;
 import ch.admin.bit.jeap.deploymentlog.domain.Changelog;
 import ch.admin.bit.jeap.deploymentlog.domain.Deployment;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentRepository;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentState;
 import ch.admin.bit.jeap.deploymentlog.domain.JiraIssuePageRepository;
 import ch.admin.bit.jeap.deploymentlog.jira.JiraWebClientProperties;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.ExternalLinks;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.JiraIssueDeploymentStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Component;
@@ -100,25 +101,7 @@ class JiraProjectPageDtoFactory {
 
     private JiraProjectIssueDto toIssueDto(String issueKey, ZonedDateTime latestDeployment,
                                            List<Deployment> codeDeployments) {
-        Optional<Deployment> highestSuccess = codeDeployments.stream()
-                .filter(deployment -> deployment.getState() == DeploymentState.SUCCESS)
-                .max(Comparator.comparingInt((Deployment deployment) -> deployment.getEnvironment().getStagingOrder())
-                        .thenComparing(deployment -> deployment.getEnvironment().getName())
-                        .thenComparing(Deployment::getStartedAt));
-        int highestSuccessfulOrder = highestSuccess
-                .map(deployment -> deployment.getEnvironment().getStagingOrder())
-                .orElse(Integer.MIN_VALUE);
-        Optional<Deployment> failedHigherDeployment = codeDeployments.stream()
-                .filter(deployment -> deployment.getState() == DeploymentState.FAILURE)
-                .filter(deployment -> deployment.getEnvironment().getStagingOrder() > highestSuccessfulOrder)
-                .max(Comparator.comparingInt((Deployment deployment) -> deployment.getEnvironment().getStagingOrder())
-                        .thenComparing(deployment -> deployment.getEnvironment().getName()));
-        String failedHigherStage = failedHigherDeployment.isPresent()
-                ? failedHigherDeployment.get().getEnvironment().getName()
-                : null;
-        boolean successfullyDeployedToProduction = codeDeployments.stream()
-                .anyMatch(deployment -> deployment.getState() == DeploymentState.SUCCESS
-                        && deployment.getEnvironment().isProductive());
+        JiraIssueDeploymentStatus status = JiraIssueDeploymentStatus.of(codeDeployments);
 
         return JiraProjectIssueDto.builder()
                 .issueKey(issueKey)
@@ -127,11 +110,9 @@ class JiraProjectPageDtoFactory {
                         .map(page -> confluencePageUrl(page.getPageId()))
                         .orElse(null))
                 .latestDeploymentAt(format(latestDeployment))
-                .highestSuccessfulStage(highestSuccess
-                        .map(deployment -> deployment.getEnvironment().getName())
-                        .orElse("N/A"))
-                .failedHigherStage(failedHigherStage)
-                .successfullyDeployedToProduction(successfullyDeployedToProduction)
+                .highestSuccessfulStage(status.reached() == null ? "N/A" : status.reached())
+                .failedHigherStage(status.failedHigher())
+                .successfullyDeployedToProduction(status.deployedToProduction())
                 .build();
     }
 
@@ -171,11 +152,7 @@ class JiraProjectPageDtoFactory {
     }
 
     private String jiraIssueUrl(String issueKey) {
-        String jiraUrl = jiraProperties.getUrl();
-        if (jiraUrl == null || jiraUrl.isBlank()) {
-            return null;
-        }
-        return (jiraUrl.endsWith("/") ? jiraUrl : jiraUrl + "/") + "browse/" + issueKey;
+        return ExternalLinks.jiraIssueUrl(jiraProperties.getUrl(), issueKey);
     }
 
     private String confluencePageUrl(String pageId) {

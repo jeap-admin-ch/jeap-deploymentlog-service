@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [18.0.0] - 2026-12-07
+
+### Added
+- Read-only docs API `/docs-api` for the jEAP Doc Service, see docs/docs-api.md.
+- Stored ETags of the deployment days and background computation of the docs API indexes (migrations V39, V40).
+- Job `POST /api/jobs/docs-api/digests` to recompute the stored ETags.
+
+### Changed
+- Hibernate loads lazy collections in batches (`default_batch_fetch_size=100`) in every module.
+- **Breaking:** an instance must configure `jeap.security.oauth2.resourceserver.system-name` and
+  `…authorization-server.issuer`, see docs/configuration.md#docs-api-oauth2-resource-server.
+- **Breaking (MCP):** `jeap-deploymentlog-mcp` needs `jeap.mcp.security.resource-uri`, see docs/mcp.md#security.
+- **Upgrade note:** V40 builds indexes that block writes on large databases, and a rolling upgrade needs one call of
+  the digests job afterwards, see docs/docs-api.md#stored-day-tags.
+
 ## [17.1.0] - 2026-12-06
 
 ### Dependencies

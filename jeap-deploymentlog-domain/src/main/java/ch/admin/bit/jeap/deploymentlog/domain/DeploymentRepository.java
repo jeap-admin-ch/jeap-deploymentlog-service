@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.deploymentlog.domain;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +34,26 @@ public interface DeploymentRepository {
 
     Optional<Deployment> findByExternalId(String externalId);
 
+    /**
+     * Every deployment started in {@code [from, to)}, by start, then external ID - the deployments of a docs API day.
+     */
+    List<Deployment> findStartedBetween(ZonedDateTime from, ZonedDateTime to);
+
+    /**
+     * @return the IDs of the deployments whose deployment unit has these coordinates
+     */
+    List<UUID> findIdsByDeploymentUnitCoordinates(String coordinates);
+
+    /**
+     * @return the IDs of the deployments carrying this reference identifier
+     */
+    List<UUID> findIdsByReferenceIdentifier(String referenceIdentifier);
+
+    /**
+     * @return the IDs of the deployments of the system's components
+     */
+    List<UUID> findIdsBySystemId(UUID systemId);
+
     Optional<Deployment> findByExternalIdForUpdate(String externalId);
 
     Page<Deployment> search(DeploymentSearchCriteria criteria, Pageable pageable);
@@ -50,6 +71,11 @@ public interface DeploymentRepository {
     Deployment getById(UUID deploymentId);
 
     Optional<Deployment> findById(UUID deploymentId);
+
+    /**
+     * @return the deployments that still exist, in no particular order
+     */
+    List<Deployment> findAllById(Collection<UUID> deploymentIds);
 
     List<UUID> getDeploymentIdsWithMissingOrOutdatedGeneratedPages(int limit, ZonedDateTime from, ZonedDateTime to);
 
@@ -101,6 +127,19 @@ public interface DeploymentRepository {
      * {@code _}, a wildcard in this match, so callers must still filter the issue keys by project.
      */
     List<Deployment> findDeploymentsWithJiraIssuesOfProjectStartedAtOrAfter(String projectKey, ZonedDateTime startedAt);
+
+    /**
+     * Every distinct Jira issue key a changelog names, regardless of when the deployment started: cheap input to
+     * derive the distinct project keys without loading the deployments themselves.
+     */
+    List<String> findDistinctJiraIssueKeys();
+
+    /**
+     * Every deployment whose changelog names an issue key starting with {@code <projectKey>-}, regardless of when it
+     * started. As for {@link #findDeploymentsWithJiraIssuesOfProjectStartedAtOrAfter}, callers must still filter the
+     * issue keys by project.
+     */
+    List<Deployment> findAllDeploymentsWithJiraIssuesOfProject(String projectKey);
 
     List<Deployment> findCodeDeploymentsForJiraIssues(Set<String> normalizedIssueKeys);
 

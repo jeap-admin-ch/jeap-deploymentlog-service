@@ -1,4 +1,9 @@
 spring:
+  application:
+    name: deploymentlog-test
+  autoconfigure:
+    # Test the real security filter chains instead of the permit-all chain of the jEAP security test starter
+    exclude: ch.admin.bit.jeap.security.test.resource.configuration.PermitAllWebSecurityConfiguration
   datasource:
     driver-class-name: org.h2.Driver
     url: "jdbc:h2:mem:testdb;MODE=PostgreSQL"
@@ -14,7 +19,24 @@ spring:
     show-sql: true
 
 jeap:
+  security:
+    oauth2:
+      resourceserver:
+        system-name: "jme"
+        authorization-server:
+          issuer: "http://localhost:8180/auth"
   deploymentlog:
+    docs-api:
+      # Tests recompute the digests explicitly; a background run would race with the test data
+      recompute-digests-on-startup: false
+      # The tests process the queue after each commit; no scheduled run in between
+      digest-processing-interval: PT1H
+      # The tests assert that an index follows a write at once; DocsApiIndexCacheIT tests the cache
+      index-cache-ttl: PT0S
+      # The indexes follow a write at once in the tests; DocsApiIndexRefreshIT tests the background refresh
+      index-refresh-enabled: false
+      # A failed entry is retried at once, not after the production backoff
+      digest-retry-backoff: PT0.05S
     documentation:
       root-url: "https://confluence.ch"
     documentation-generator:

@@ -1,19 +1,20 @@
 package ch.admin.bit.jeap.deploymentlog.domain;
 
 import ch.admin.bit.jeap.db.tx.TransactionalReadReplica;
-import ch.admin.bit.jeap.db.tx.RetryOnAwsJdbcFailover;
+import ch.admin.bit.jeap.db.tx.RetryOnDatabaseFailover;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.DeploymentNotFoundException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.DeploymentPageNotFoundException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.InvalidDeploymentStateForUpdateException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.Duration;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -21,7 +22,7 @@ import java.util.stream.Stream;
 
 import static java.util.stream.Collectors.toSet;
 
-@Component
+@Service
 @RequiredArgsConstructor
 @Slf4j
 @Transactional
@@ -37,7 +38,7 @@ public class DeploymentService {
     private final DeploymentStagingService deploymentStagingService;
     private final ApplicationEventPublisher eventPublisher;
 
-    @RetryOnAwsJdbcFailover
+    @RetryOnDatabaseFailover
     @SuppressWarnings("java:S107")
     public UUID createDeployment(String externalId,
                                  String versionName,
@@ -88,7 +89,7 @@ public class DeploymentService {
                 deploymentTypes);
     }
 
-    @RetryOnAwsJdbcFailover
+    @RetryOnDatabaseFailover
     @SuppressWarnings("java:S107")
     public UUID createDeploymentWithFinalEnvironments(String externalId,
                                  String versionName,
@@ -139,7 +140,7 @@ public class DeploymentService {
                 deploymentTypes).deploymentId();
     }
 
-    @RetryOnAwsJdbcFailover
+    @RetryOnDatabaseFailover
     @SuppressWarnings("java:S107")
     public DeploymentCreationResult createOrReuseDeploymentWithFinalEnvironments(String externalId,
                                  String versionName,
@@ -203,6 +204,7 @@ public class DeploymentService {
         Deployment savedDeployment = deploymentRepository.save(deployment);
         deploymentStagingService.prepare(savedDeployment, finalDeploymentEnvironmentNames);
         eventPublisher.publishEvent(DeploymentStartedMetricEvent.from(savedDeployment));
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(savedDeployment.getId()));
         return new DeploymentCreationResult(savedDeployment.getId(), true);
     }
 
@@ -241,7 +243,9 @@ public class DeploymentService {
                 .remedyChangeId(remedyChangeId)
                 .build();
 
-        return deploymentRepository.save(deployment);
+        Deployment savedUndeployment = deploymentRepository.save(deployment);
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(savedUndeployment.getId()));
+        return savedUndeployment;
     }
 
     private DeploymentSequence getDeploymentSequence(ch.admin.bit.jeap.deploymentlog.domain.Component component, Environment environment, String versionName) {
@@ -277,7 +281,7 @@ public class DeploymentService {
         return null;
     }
 
-    @RetryOnAwsJdbcFailover
+    @RetryOnDatabaseFailover
     public UUID updateState(String externalId, DeploymentState state, String stateMessage, ZonedDateTime endedAt, Map<String, String> properties) throws DeploymentNotFoundException, InvalidDeploymentStateForUpdateException {
         final Deployment deployment = deploymentRepository.findByExternalIdForUpdate(externalId)
                 .orElseThrow(() -> new DeploymentNotFoundException(externalId));
@@ -303,6 +307,7 @@ public class DeploymentService {
         }
 
         deployment.resumePageGeneration();
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(deployment.getId()));
         return deployment.getId();
     }
 
@@ -358,29 +363,29 @@ public class DeploymentService {
 
     @TransactionalReadReplica
     public List<UUID> getMissingDeploymentPages(int limit, long minAgeMinutes, long maxAgeMinutes) {
-        ZonedDateTime from = ZonedDateTime.now().minusMinutes(maxAgeMinutes);
-        ZonedDateTime to = ZonedDateTime.now().minusMinutes(minAgeMinutes);
+        ZonedDateTime from = ZonedDateTime.now(ZoneId.systemDefault()).minusMinutes(maxAgeMinutes);
+        ZonedDateTime to = ZonedDateTime.now(ZoneId.systemDefault()).minusMinutes(minAgeMinutes);
         return deploymentRepository.getDeploymentIdsWithMissingOrOutdatedGeneratedPages(limit, from, to);
     }
 
     public List<UUID> getMissingDeploymentPages(int limit, long minAgeMinutes) {
-        ZonedDateTime to = ZonedDateTime.now().minusMinutes(minAgeMinutes);
+        ZonedDateTime to = ZonedDateTime.now(ZoneId.systemDefault()).minusMinutes(minAgeMinutes);
         return deploymentRepository.getDeploymentIdsWithMissingOrOutdatedGeneratedPages(limit, to);
     }
 
     public void markPageGenerationAttempted(UUID deploymentId) {
-        deploymentRepository.markPageGenerationAttempted(List.of(deploymentId), ZonedDateTime.now());
+        deploymentRepository.markPageGenerationAttempted(List.of(deploymentId), ZonedDateTime.now(ZoneId.systemDefault()));
     }
 
     @TransactionalReadReplica
     public long countMissingDeploymentPages(int maxAgeDays) {
-        ZonedDateTime from = ZonedDateTime.now().minusDays(maxAgeDays);
+        ZonedDateTime from = ZonedDateTime.now(ZoneId.systemDefault()).minusDays(maxAgeDays);
         return deploymentRepository.countDeploymentsWithMissingOrOutdatedGeneratedPages(from);
     }
 
     @TransactionalReadReplica
     public List<DeploymentPage> getOutdatedNonProductiveDeploymentPages(Duration minAge, int keepAtLeastPageCount) {
-        ZonedDateTime to = ZonedDateTime.now().minus(minAge);
+        ZonedDateTime to = ZonedDateTime.now(ZoneId.systemDefault()).minus(minAge);
         return systemRepository.getAllSystemIds().stream()
                 .flatMap(systemId -> getOutdatedNonProductiveDeploymentPagesForSystem(systemId, keepAtLeastPageCount, to))
                 .toList();
@@ -405,7 +410,7 @@ public class DeploymentService {
     }
 
     public int releaseLegacyPageGeneration(int limit, long minAgeMinutes, long maxAgeMinutes) {
-        ZonedDateTime now = ZonedDateTime.now();
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.systemDefault());
         return deploymentRepository.releaseLegacyPageGeneration(
                 limit, now.minusMinutes(maxAgeMinutes), now.minusMinutes(minAgeMinutes));
     }

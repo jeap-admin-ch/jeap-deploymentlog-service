@@ -35,6 +35,41 @@ real deployment. Use an encoder prefix such as `{bcrypt}` for the passwords; `{n
 text and is only acceptable locally. See [REST API](rest-api.md#security) for which endpoint requires which
 role.
 
+## Docs API (OAuth2 resource server)
+
+The [docs API](docs-api.md) (`/docs-api/**`) is served by the OAuth2 resource server of the jEAP security starter.
+Every instance must configure it; **the application does not start without both properties**:
+
+| Property                                                         | Description                                                                                          |
+|------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| `jeap.security.oauth2.resourceserver.system-name`                | System name of the semantic role `<system-name>_@deployment-documentation_#read` the docs API requires. |
+| `jeap.security.oauth2.resourceserver.authorization-server.issuer` | Issuer of the tokens the Doc Service presents.                                                       |
+
+Further `jeap.security.oauth2.resourceserver.*` properties (e.g. the audience via `spring.application.name`) are
+those of the jEAP security starter. The `/api/**` endpoints keep their basic authentication (see above).
+
+Prefix `jeap.deploymentlog.docs-api`, all optional:
+
+| Property                        | Default | Description                                                                                          |
+|---------------------------------|---------|------------------------------------------------------------------------------------------------------|
+| `recompute-digests-on-startup`  | `true`  | After the start, queue the deployments without a current stored day tag (see [Stored day tags](docs-api.md#stored-day-tags)). A change of the payload version or link configuration queues all of them even with `false`. |
+| `digest-retry-backoff`          | `PT15S` | Delay before the retry of a queue entry whose digest failed, doubling with each failure; set aside after 5 failures. |
+| `digest-set-aside-retry-interval` | `PT1H` | Delay between two retries of the queue entries set aside after 5 failures, so that they get another chance without a start. |
+| `digest-processing-interval`    | `PT15S` | Delay between the scheduled runs processing the queue of the stored day tags, a safety net next to the run after every write. |
+| `read-timeout-seconds`          | `120`   | Timeout of a docs API read; the indexes compute every resource they list.                            |
+| `index-refresh-enabled`         | `true`  | Computes the systems and Jira projects indexes in the background and serves them as stored (see [Stored indexes](docs-api.md#stored-indexes)). |
+| `index-refresh-interval`        | `PT5M`  | Delay between two background computations of the indexes. Each one reads every system's current state and version flows and every deployment naming a Jira issue, changed or not: a shorter interval lets the indexes follow a write sooner, at that cost to the read replica. |
+| `index-refresh-initial-delay`   | `PT10S` | Delay of the first background computation after the start. |
+| `index-refresh-timeout-seconds` | `600`   | Timeout of a background computation of an index. The refresh holds its lock for at most four times this timeout plus 5 minutes (at least 30 minutes): two indexes, each attempted twice after a database failover. |
+| `index-max-age`                 | `PT20M` | Age above which a stored index is no longer served; requests then compute it. Keep it a few intervals above `index-refresh-interval`, so that a single failed refresh does not make requests compute the indexes. |
+| `index-cache-ttl`               | `PT1M`  | How long each instance keeps an index a request computed (no stored one to serve); `PT0S` disables the cache. |
+
+## Persistence
+
+| Property                                                    | Default | Description |
+|-------------------------------------------------------------|---------|-------------|
+| `spring.jpa.properties.hibernate.default_batch_fetch_size`  | `100`   | Loads the lazy collections and associations of up to this many entities in one query, e.g. for a docs API day, a batch of digests or a generated Confluence page. Set by the service for every module; override it in the instance's configuration. |
+
 ## Confluence
 
 Prefix `jeap.deploymentlog.documentation-generator.confluence`. Unknown keys under this prefix fail the
@@ -172,8 +207,9 @@ Flyway migrates the schema at startup from the migrations bundled in `jeap-deplo
 ## MCP server
 
 The optional module `jeap-deploymentlog-mcp` is configured with the jEAP MCP starter (`jeap.mcp.*`) and Spring AI
-(`spring.ai.mcp.server.*`), both with defaults contributed by the module. It needs no security configuration: the
-MCP endpoint is open (`jeap.mcp.security.anonymous-access` defaults to `true`), see [Security](mcp.md#security). Its
+(`spring.ai.mcp.server.*`), both with defaults contributed by the module. The MCP endpoint is open
+(`jeap.mcp.security.anonymous-access` defaults to `true`); since the instance is an OAuth2 resource server, it needs
+`jeap.mcp.security.resource-uri`, the external URL of the MCP endpoint, see [Security](mcp.md#security). Its
 own property `jeap.deploymentlog.mcp.query-timeout-seconds` (default 4) is the transaction timeout of the tool
 queries. See [MCP Server](mcp.md#setting-up-an-instance) and [Protecting the database](mcp.md#protecting-the-database).
 

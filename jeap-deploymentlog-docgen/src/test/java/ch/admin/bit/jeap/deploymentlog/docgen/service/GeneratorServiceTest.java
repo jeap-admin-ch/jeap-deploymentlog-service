@@ -4,11 +4,13 @@ import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGenerator;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.*;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
 import ch.admin.bit.jeap.deploymentlog.domain.*;
+import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGeneratorProperties;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.BuildJobLinkResolver;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,7 +38,6 @@ class GeneratorServiceTest {
     @Mock
     private ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGeneratorConfluenceProperties confluenceProperties;
 
-    @InjectMocks
     private GeneratorService generatorService;
 
     @Mock
@@ -56,6 +57,15 @@ class GeneratorServiceTest {
 
     @Mock
     private DeploymentPageRepository deploymentPageRepository;
+
+    @BeforeEach
+    void createGeneratorService() {
+        generatorService = new GeneratorService(componentPageRepository, confluenceProperties, environmentRepositoryMock,
+                deploymentRepositoryMock, null, null, null, deploymentPageRepository,
+                environmentComponentVersionStateRepositoryMock,
+                new BuildJobLinkResolver(artifactVersionRepository, referenceRepository),
+                new DocumentationGeneratorProperties());
+    }
 
     @Test
     void createSystemPageDto_allSame() {

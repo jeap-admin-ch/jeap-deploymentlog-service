@@ -9,7 +9,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Repository
@@ -56,6 +61,35 @@ public class VersionDeploymentRepositoryImpl implements VersionDeploymentReposit
                 .setParameter("versions", versions).getResultList();
         return versions.stream().map(version -> deployments.stream()
                 .filter(d -> d.getComponentVersion().getVersionName().equals(version)).toList()).toList();
+    }
+
+    @Override
+    public List<List<Deployment>> findAllVersions(UUID componentId) {
+        if (!stagingProperties.isEnabled()) {
+            return List.of();
+        }
+        List<Deployment> deployments = entityManager.createQuery("""
+                select d from Deployment d
+                join fetch d.componentVersion cv
+                join fetch d.environment
+                where cv.component.id = :componentId
+                and d.environment.name in :stages
+                and ch.admin.bit.jeap.deploymentlog.domain.DeploymentType.CODE member of d.deploymentTypes
+                and d.sequence <> ch.admin.bit.jeap.deploymentlog.domain.DeploymentSequence.UNDEPLOYED
+                order by d.startedAt, d.id
+                """, Deployment.class).setParameter(COMPONENT_ID_PARAMETER, componentId)
+                .setParameter(STAGES_PARAMETER, relevantStageNames()).getResultList();
+        Map<String, List<Deployment>> byVersion = new LinkedHashMap<>();
+        deployments.forEach(deployment -> byVersion
+                .computeIfAbsent(deployment.getComponentVersion().getVersionName(), version -> new ArrayList<>())
+                .add(deployment));
+        // Latest version first, as findLatestVersions orders them: by its latest deployment, then by name
+        return byVersion.entrySet().stream()
+                .sorted(Comparator.<Map.Entry<String, List<Deployment>>, ZonedDateTime>comparing(
+                                entry -> entry.getValue().getLast().getStartedAt(), Comparator.reverseOrder())
+                        .thenComparing(Map.Entry::getKey))
+                .map(entry -> List.copyOf(entry.getValue()))
+                .toList();
     }
 
     @Override

@@ -103,6 +103,27 @@ class EnvironmentRepositoryImplTest {
     }
 
     @Test
+    void findEnvironmentsForSystem_ordersEnvironmentsOfTheSameStagingOrderByName() {
+        DeploymentTarget deploymentTarget = TestDataFactory.createDeploymentTarget();
+        System system = new System("System Ties");
+        systemRepository.save(system);
+        Component component = new Component("Microservice Ties", system);
+        componentRepository.save(component);
+        // New non-productive environments all have the staging order 0
+        for (String name : List.of("TEST-C", "TEST-A", "TEST-B")) {
+            Environment environment = new Environment(name);
+            environmentRepository.save(environment);
+            deploymentRepository.save(TestDataFactory.createDeployment(environment, component, ZonedDateTime.now(),
+                    deploymentTarget));
+        }
+
+        List<String> names = environmentRepository.findEnvironmentsForSystem(system).stream()
+                .map(Environment::getName).toList();
+
+        assertEquals(List.of("TEST-A", "TEST-B", "TEST-C"), names);
+    }
+
+    @Test
     void findNonProductiveEnvironmentsForSystemId() {
         DeploymentTarget deploymentTarget = TestDataFactory.createDeploymentTarget();
         Environment environmentRef = new Environment("REF");

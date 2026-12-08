@@ -4,6 +4,9 @@ import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGenerator;
 import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGeneratorConfluenceProperties;
 import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGeneratorProperties;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.*;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.BuildJobLinkResolver;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.DriftCalculator;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.DriftMarking;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
 import ch.admin.bit.jeap.deploymentlog.domain.*;
 import lombok.RequiredArgsConstructor;
@@ -37,8 +40,7 @@ public class GeneratorService {
     private final DeploymentListPageRepository deploymentListPageRepository;
     private final DeploymentPageRepository deploymentPageRepository;
     private final EnvironmentComponentVersionStateRepository environmentComponentVersionStateRepository;
-    private final ArtifactVersionRepository artifactVersionRepository;
-    private final ReferenceRepository referenceRepository;
+    private final BuildJobLinkResolver buildJobLinkResolver;
     private final DocumentationGeneratorProperties documentationGeneratorProperties;
 
     public SystemPageDto createSystemPageDto(System system) {
@@ -100,28 +102,22 @@ public class GeneratorService {
             }
         });
 
-        //Set the Color 1: Check if all Versions are equal
-        List<ComponentEnvDto> componentNonDevelopmentEnvDtoList = componentEnvDtoList.stream()
-                .filter(env -> !env.isDevelopmentEnvironment())
-                .toList();
-        if (verifyAllVersionAreEquals(componentNonDevelopmentEnvDtoList)) {
-            componentNonDevelopmentEnvDtoList.forEach(dto -> dto.setColor(Color.ALL_IDENTICAL));
-            return componentEnvDtoList;
+        List<DriftMarking> markings = DriftCalculator.markings(componentEnvDtoList.stream()
+                .map(dto -> new DriftCalculator.Stage(dto.getVersionNumber(), dto.isDevelopmentEnvironment()))
+                .toList());
+        for (int index = 0; index < componentEnvDtoList.size(); index++) {
+            componentEnvDtoList.get(index).setColor(color(markings.get(index)));
         }
-
-        //Set the Color 2: Check if the next Stage is missing or has a higher version
-        for (int index = 0; index < componentNonDevelopmentEnvDtoList.size(); index++) {
-            ComponentEnvDto actualComponentEnvDto = componentNonDevelopmentEnvDtoList.get(index);
-            try {
-                ComponentEnvDto nextcomponentEnvDto = componentNonDevelopmentEnvDtoList.get(index + 1);
-                Color detectedColor = verifyNextStage(actualComponentEnvDto, nextcomponentEnvDto);
-                actualComponentEnvDto.setColor(detectedColor);
-            } catch (IndexOutOfBoundsException indexOutOfBoundsException) {
-                break;
-            }
-        }
-
         return componentEnvDtoList;
+    }
+
+    private static Color color(DriftMarking marking) {
+        return switch (marking) {
+            case CONSISTENT -> Color.ALL_IDENTICAL;
+            case LOWER_NEXT_STAGE -> Color.HIGHER_THAN_NEXT_STAGE;
+            case MISSING_NEXT_STAGE -> Color.MISSES_NEXT_STAGE;
+            case NONE -> Color.NONE;
+        };
     }
 
     private String getStartedAtFormatted(Deployment deployment) {
@@ -134,61 +130,6 @@ public class GeneratorService {
         return deployment.getEndedAt() == null ? "" : deployment.getEndedAt()
                 .withZoneSameInstant(ZoneId.systemDefault())
                 .format(DATE_TIME_FORMATTER);
-    }
-
-    /**
-     * Verify if all versions are equal
-     *
-     * @param componentEnvDtoList List of all Enviroments of a Component
-     * @return true if all Version are equal, false if not
-     */
-    private boolean verifyAllVersionAreEquals(List<ComponentEnvDto> componentEnvDtoList) {
-        if (componentEnvDtoList.stream().allMatch(dto -> dto.getVersionNumber() == null)) {
-            return false;
-        }
-
-        return componentEnvDtoList.stream()
-                       .map(ComponentEnvDto::getVersionNumber)
-                       .distinct()
-                       .count() <= 1;
-    }
-
-    /**
-     * Returns the color depending on the Version of the next Stage.
-     *
-     * @param actualStage as ComponentEnvDto
-     * @param nextStage   as ComponentEnvDto
-     * @return Color.HIGHER_THAN_NEXT_STAGE when next Stage Version is lower
-     * Color.MISSES_NEXT_STAGE when the Next stage is missing
-     */
-    private Color verifyNextStage(ComponentEnvDto actualStage, ComponentEnvDto nextStage) {
-        if ((actualStage.getVersionNumber() == null) && (nextStage.getVersionNumber() == null)) {
-            return Color.NONE;
-        }
-
-        if ((nextStage == null) || (nextStage.getVersionNumber() == null)) {
-            return Color.MISSES_NEXT_STAGE;
-        }
-
-        if (actualStage.getVersionNumber() == null) {
-            return Color.NONE;
-        }
-
-        if (isNextVersionLower(actualStage.getVersionNumber(), nextStage.getVersionNumber())) {
-            return Color.HIGHER_THAN_NEXT_STAGE;
-        }
-        return Color.NONE;
-    }
-
-    /**
-     * Checks if the nextVersion lower than the actual Version
-     *
-     * @param actualVersion as String
-     * @param nextVersion   as String
-     * @return true, if nextVersion is lower
-     */
-    private boolean isNextVersionLower(VersionNumber actualVersion, VersionNumber nextVersion) {
-        return nextVersion.compareTo(actualVersion) < 0;
     }
 
     /**
@@ -319,7 +260,7 @@ public class GeneratorService {
                 .sequence(deployment.getSequence().getLabel())
                 .remedyChangeId(deployment.getRemedyChangeId())
                 .remedyChangeLink(getRemedyChangeLink(deployment.getRemedyChangeId()))
-                .buildJobLinks(getBuildJobLinks(deployment.getComponentVersion().getDeploymentUnit(), deployment.getReferenceIdentifiers()))
+                .buildJobLinks(buildJobLinkResolver.buildJobLinks(deployment.getComponentVersion().getDeploymentUnit(), deployment.getReferenceIdentifiers()))
                 .deploymentTypes(getDeploymentTypesAsString(deployment.getDeploymentTypes()));
 
         final DeploymentTarget target = deployment.getTarget();
@@ -360,31 +301,9 @@ public class GeneratorService {
                 .sequence(deployment.getSequence().getLabel())
                 .remedyChangeId(deployment.getRemedyChangeId())
                 .remedyChangeLink(getRemedyChangeLink(deployment.getRemedyChangeId()))
-                .buildJobLinks(getBuildJobLinks(deployment.getComponentVersion().getDeploymentUnit(), deployment.getReferenceIdentifiers()));
+                .buildJobLinks(buildJobLinkResolver.buildJobLinks(deployment.getComponentVersion().getDeploymentUnit(), deployment.getReferenceIdentifiers()));
 
         return dtoBuilder.build();
-    }
-
-    private Set<String> getBuildJobLinks(DeploymentUnit deploymentUnit, Set<String> referenceIdentifiers) {
-        Set<String> buildJobLinks = new HashSet<>();
-
-        // First, attempt to find the build job links by matching reference IDs to known references
-        if (referenceIdentifiers != null) {
-            referenceIdentifiers.forEach(refIdOnDeployment ->
-                    buildJobLinks.addAll(referenceRepository.findAllByReferenceIdentifier(refIdOnDeployment).stream()
-                            .filter(ref -> ref.getType() == ReferenceType.BUILD_JOB_LINK_BY_GIT_URL_AND_VERSION)
-                            .map(Reference::getUri)
-                            .collect(Collectors.toSet())));
-        }
-
-        // Second, attempt to find build job links by deployment unit coordinates
-        if (!StringUtils.hasText(deploymentUnit.getCoordinates())) {
-            return buildJobLinks;
-        }
-        buildJobLinks.addAll(artifactVersionRepository.findAllByCoordinates(deploymentUnit.getCoordinates()).stream()
-                .map(ArtifactVersion::getBuildJobLink)
-                .collect(Collectors.toSet()));
-        return buildJobLinks;
     }
 
     private String getRemedyChangeLink(String remedyChangeId) {
@@ -453,7 +372,7 @@ public class GeneratorService {
     public void persistSystemPage(System system, String pageId, String parentPageId) {
         Optional<SystemPage> systemPageOpt = systemPageRepository.findSystemPageBySystemId(system.getId());
         systemPageOpt.ifPresentOrElse(systemPage -> {
-            systemPage.setLastUpdatedAt(ZonedDateTime.now());
+            systemPage.setLastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()));
             systemPage.setSystemPageId(pageId);
             systemPage.setParentPageId(parentPageId);
             systemPageRepository.save(systemPage);
@@ -463,7 +382,7 @@ public class GeneratorService {
                     .systemId(system.getId())
                     .systemPageId(pageId)
                     .parentPageId(parentPageId)
-                    .lastUpdatedAt(ZonedDateTime.now())
+                    .lastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()))
                     .build();
             systemPageRepository.save(systemPage);
         });
@@ -475,7 +394,7 @@ public class GeneratorService {
         Optional<EnvironmentHistoryPage> environmentHistoryPageOpt = environmentHistoryPageRepository
                 .findEnvironmentHistoryPageBySystemIdAndEnvironmentId(system.getId(), environment.getId());
         environmentHistoryPageOpt.ifPresentOrElse(environmentHistoryPage -> {
-            environmentHistoryPage.setLastUpdatedAt(ZonedDateTime.now());
+            environmentHistoryPage.setLastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()));
             environmentHistoryPage.setPageId(pageId);
             environmentHistoryPage.setParentPageId(parentPageId);
             environmentHistoryPageRepository.save(environmentHistoryPage);
@@ -486,7 +405,7 @@ public class GeneratorService {
                     .environmentId(environment.getId())
                     .pageId(pageId)
                     .parentPageId(parentPageId)
-                    .lastUpdatedAt(ZonedDateTime.now())
+                    .lastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()))
                     .build();
             environmentHistoryPageRepository.save(environmentHistoryPage);
         });
@@ -499,7 +418,7 @@ public class GeneratorService {
                 .findDeploymentListPageBySystemIdAndEnvironmentIdAndYear(system.getId(), environment.getId(), year);
 
         deploymentListPageOpt.ifPresentOrElse(deploymentListPage -> {
-            deploymentListPage.setLastUpdatedAt(ZonedDateTime.now());
+            deploymentListPage.setLastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()));
             deploymentListPage.setPageId(pageId);
             deploymentListPage.setParentPageId(parentPageId);
             deploymentListPageRepository.save(deploymentListPage);
@@ -510,7 +429,7 @@ public class GeneratorService {
                     .environmentId(environment.getId())
                     .pageId(pageId)
                     .parentPageId(parentPageId)
-                    .lastUpdatedAt(ZonedDateTime.now())
+                    .lastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()))
                     .year(year)
                     .build();
             deploymentListPageRepository.save(deploymentListPage);
@@ -522,7 +441,7 @@ public class GeneratorService {
         Optional<DeploymentPage> deploymentPageOpt = deploymentPageRepository.findDeploymentPageByDeploymentId(deploymentId);
 
         deploymentPageOpt.ifPresentOrElse(deploymentPage -> {
-            deploymentPage.setLastUpdatedAt(ZonedDateTime.now());
+            deploymentPage.setLastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()));
             deploymentPage.setDeploymentStateTimestamp(deploymentStateTimestamp);
             deploymentPage.setPageId(pageId);
             deploymentPageRepository.save(deploymentPage);
@@ -531,7 +450,7 @@ public class GeneratorService {
                     .id(UUID.randomUUID())
                     .deploymentId(deploymentId)
                     .pageId(pageId)
-                    .lastUpdatedAt(ZonedDateTime.now())
+                    .lastUpdatedAt(ZonedDateTime.now(ZoneId.systemDefault()))
                     .deploymentStateTimestamp(deploymentStateTimestamp)
                     .build();
             deploymentPageRepository.save(deploymentPage);

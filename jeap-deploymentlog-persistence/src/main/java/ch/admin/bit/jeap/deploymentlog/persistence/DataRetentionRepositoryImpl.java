@@ -3,30 +3,35 @@ package ch.admin.bit.jeap.deploymentlog.persistence;
 import ch.admin.bit.jeap.deploymentlog.domain.Changelog;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentVersion;
 import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionCandidate;
-import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionRefreshTask;
+import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionResult;
 import ch.admin.bit.jeap.deploymentlog.domain.Deployment;
+import ch.admin.bit.jeap.deploymentlog.domain.DeploymentPayloadsChangedEvent;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentState;
 import ch.admin.bit.jeap.deploymentlog.domain.SystemEnv;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-@Component
+@Repository
 @RequiredArgsConstructor
 class DataRetentionRepositoryImpl implements DataRetentionRepository {
 
@@ -38,6 +43,7 @@ class DataRetentionRepositoryImpl implements DataRetentionRepository {
 
     private final EntityManager entityManager;
     private final DeploymentRepository deploymentRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -108,22 +114,26 @@ class DataRetentionRepositoryImpl implements DataRetentionRepository {
         DataRetentionResult result = snapshotResult(deletableDeployments);
         Set<UUID> deletableDeploymentIds = deletableDeployments.stream()
                 .map(Deployment::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         Set<UUID> componentVersionIds = deletableDeployments.stream()
                 .map(Deployment::getComponentVersion)
                 .map(ComponentVersion::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
         Set<UUID> changelogIds = deletableDeployments.stream()
                 .map(Deployment::getChangelog)
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .map(Changelog::getId)
-                .collect(java.util.stream.Collectors.toSet());
+                .collect(Collectors.toSet());
 
         deletableDeploymentIds.stream()
                 .map(id -> entityManager.find(Deployment.class, id))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .forEach(entityManager::remove);
         entityManager.flush();
+        // The days of the removed deployments lose them in the docs API
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.removed(deletableDeployments.stream()
+                .map(Deployment::getStartedAt)
+                .collect(Collectors.toSet())));
 
         removeOrphanChangelogs(changelogIds);
         removeOrphanComponentVersions(componentVersionIds);
@@ -138,7 +148,7 @@ class DataRetentionRepositoryImpl implements DataRetentionRepository {
                         values (:id, :createdAt, :payload)
                         """)
                 .setParameter("id", task.id())
-                .setParameter("createdAt", ZonedDateTime.now())
+                .setParameter("createdAt", ZonedDateTime.now(ZoneId.systemDefault()))
                 .setParameter("payload", serialize(task.result()))
                 .executeUpdate();
     }
@@ -188,7 +198,7 @@ class DataRetentionRepositoryImpl implements DataRetentionRepository {
         private static RefreshPayload from(DataRetentionResult result) {
             Set<SystemEnvironmentPayload> systemEnvironments = result.systemEnvironments().stream()
                     .map(SystemEnvironmentPayload::from)
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    .collect(Collectors.toUnmodifiableSet());
             return new RefreshPayload(systemEnvironments, result.componentIds(), result.environmentIds(),
                     result.jiraIssueKeys(), result.deletedDeployments());
         }
@@ -196,7 +206,7 @@ class DataRetentionRepositoryImpl implements DataRetentionRepository {
         private DataRetentionResult toResult() {
             Set<SystemEnv> resultSystemEnvironments = systemEnvironments.stream()
                     .map(SystemEnvironmentPayload::toSystemEnv)
-                    .collect(java.util.stream.Collectors.toUnmodifiableSet());
+                    .collect(Collectors.toUnmodifiableSet());
             return new DataRetentionResult(resultSystemEnvironments, componentIds, environmentIds, jiraIssueKeys,
                     deletedDeployments, Set.of());
         }
@@ -240,7 +250,7 @@ class DataRetentionRepositoryImpl implements DataRetentionRepository {
         }
         return new DataRetentionResult(Set.copyOf(systemEnvironments), Set.copyOf(componentIds),
                 Set.copyOf(environmentIds), Set.copyOf(jiraIssueKeys), deployments.size(),
-                deployments.stream().map(Deployment::getId).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+                deployments.stream().map(Deployment::getId).collect(Collectors.toUnmodifiableSet()));
     }
 
     private void removeOrphanChangelogs(Set<UUID> changelogIds) {

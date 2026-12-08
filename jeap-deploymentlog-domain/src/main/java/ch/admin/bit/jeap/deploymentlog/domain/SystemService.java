@@ -4,13 +4,15 @@ import ch.admin.bit.jeap.db.tx.TransactionalReadReplica;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
 import static java.util.Collections.singleton;
 
-@org.springframework.stereotype.Component
+@Service
 @RequiredArgsConstructor
 @Slf4j
 public class SystemService {
@@ -21,6 +23,7 @@ public class SystemService {
     private final ComponentRepository componentRepository;
     private final EnvironmentComponentVersionStateRepository environmentComponentVersionStateRepository;
     private final SystemAliasRepository systemAliasRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Marks a component as undeployed on an environment. The environment's snapshot row is kept - pointing at the
@@ -229,6 +232,7 @@ public class SystemService {
 
         //Create alias with the old system name
         systemAliasRepository.save(new SystemAlias(oldSystemName, system));
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.system(system.getId()));
         return system;
     }
 
@@ -253,6 +257,8 @@ public class SystemService {
 
         // Create alias with the old system name for the main system
         systemAliasRepository.save(new SystemAlias(oldSystem.getName(), system));
+        // The deployments of the moved components now carry the name of the main system
+        eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.system(system.getId()));
     }
 
     private void logSystemComponents(System system) {

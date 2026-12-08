@@ -65,8 +65,10 @@ Seven Maven modules in a clean-architecture layering (depend downward):
   `-web` and `-service-instance` so each instance decides whether to expose its deployment data to agents. The MCP
   endpoint is **open by design** (no authentication, no authorization): the module defaults
   `jeap.mcp.security.anonymous-access=true` and the tools are `@PreAuthorize("permitAll()")` (the starter fails the
-  startup for tools without `@PreAuthorize`), so no token and no OAuth2 resource server are needed, while the REST API
-  stays on HTTP Basic auth. Server defaults come from `DeploymentLogMcpEnvironmentPostProcessor` (not `@PropertySource`: Spring AI picks
+  startup for tools without `@PreAuthorize`), so no token is needed, while the REST API stays on HTTP Basic auth.
+  As every instance is an OAuth2 resource server (for the docs API), the MCP starter runs in OAuth mode: it needs
+  `jeap.mcp.security.resource-uri`, publishes `/.well-known/oauth-protected-resource` and rejects an invalid token
+  with 401. Server defaults come from `DeploymentLogMcpEnvironmentPostProcessor` (not `@PropertySource`: Spring AI picks
   its transport by a condition on `spring.ai.mcp.server.protocol`). Queries run in
   `@TransactionalReadReplica(timeoutString = QueryTimeouts.READ_TIMEOUT_SECONDS)` and map entities inside the
   transaction (tools run on a separate thread). Shared building blocks for new tools: `NameResolver` (stage, system,
@@ -85,6 +87,41 @@ migration V38; all queries on them (the deployment search, the Jira project/issu
 `JpaDeploymentRepository`) compare the column itself against normalized values, so the index on
 `changelog_jira_issue(issue_key)` and the column statistics apply. Don't wrap the column in `upper(trim(...))`;
 normalize the parameter instead.
+
+## Docs API
+
+`jeap-deploymentlog-web`, package `web.api.docs`: the read-only `/docs-api/**` for the jEAP Doc Service (see
+`docs/docs-api.md`). It falls through to the jEAP security starter's OAuth2 resource-server chain; every handler needs
+`@RequiresDeploymentDocumentationRead` (semantic role `deployment-documentation` / `read`, checked by
+`DocsApiRoleCoverageTest`), and `DocsApiConfiguration` fails the startup without
+`jeap.security.oauth2.resourceserver.system-name` and `…authorization-server.issuer`. Every resource lives in
+`DocsApiPaths`, and `docs/docs-api.md` must list exactly the published GET paths (`DocsApiOpenApiIT`). Reads go
+through `DocsApiReader` (`@TransactionalReadReplica` + `@RetryOnDatabaseFailover` on each method, mapping inside the
+transaction).
+
+The deployment days' ETags are stored (`docs_deployment_digest`, `docs_deployment_day`, V39). A write that changes a
+deployment payload must publish a `DeploymentPayloadsChangedEvent` (domain); `DeploymentDigestUpdater` queues the
+affected deployments in `docs_digest_pending` before the commit, and `DeploymentDigestProcessor` computes the digests
+after it, on its own thread, one run at a time across instances (ShedLock `docsApiDigests`); a failing batch is
+processed entry by entry, and an entry failing in `DeploymentDigests.MAX_ATTEMPTS` runs is set aside until the next
+start or the hourly retry of the set aside entries (`digest-set-aside-retry-interval`). Both background jobs (digests,
+indexes) run on executors their beans own and close before the data source. The payload version is stored with the digests (`docs_digest_state`, one row seeded by V39 and locked while
+deciding and processing): an instance of an older `PAYLOAD_VERSION`, or with another link configuration, neither
+overwrites it nor processes the queue (`DeploymentDigests.computesTheDigests`); only `POST /api/jobs/docs-api/digests` (`queueAll`) overrides a newer state.
+A start also queues the deployments whose `last_modified` differs from the one stored with their digest, and the days
+whose count differs from their stored digests. A failed entry is retried with an exponential backoff
+(`digest-retry-backoff`; `PT0.05S` in the web tests, so retrying tests poll `processScheduled`). Docs API bodies are
+serialized by a `JsonMapper` of their own (`DocsApiEtagSupport`), not the application's. `deployment-days/{day}` is read live,
+tag included; only the day index uses the stored day tags. The systems and Jira projects indexes are computed in the background by one instance
+at a time (`DocsApiIndexes`, ShedLock `docsApiIndexes`, `DocsApiIndexComputation`) and served from
+`docs_index_snapshot`; a missing, too old or foreign stored index (its fingerprint) is computed per request and cached
+per instance (`DocsApiIndexCache`). The web tests switch the refresh off (`index-refresh-enabled: false`,
+`index-cache-ttl: PT0S`), so the indexes follow a write at once; `DocsApiIndexRefreshIT` tests the refresh. Increase
+`DeploymentDigests.PAYLOAD_VERSION` with every change to the deployment payload, so that the stored digests are
+recomputed after the start; `DocsApiPayloadShapeTest` fails on a change of the payload's records, enums or of the serialized
+bytes of the fixed samples in `DocsApiPayloadSamples` (e.g. a Jackson release serializing them differently, or a new
+Jackson annotation) until the version and its expected shape are updated (the shape is also part of the fingerprint).
+A Jackson release that serializes the samples as before changes nothing; fill new payload fields in the samples. Web tests wait for the queue with `DocsApiTestBase.awaitDigests()`.
 
 This service is **request-driven only** — it does *not* use jEAP messaging/Kafka/inbox/outbox/error-handling. Asynchrony
 is plain Spring `@Async` + ShedLock + an in-process `DocgenLocks` mutex keyed by system name.

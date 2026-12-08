@@ -20,7 +20,7 @@ interface JpaEnvironmentRepository extends CrudRepository<Environment, UUID> {
             AND c.system.id = s.id \
             AND cv.component.id = c.id \
             AND d.componentVersion.id = cv.id \
-            AND d.environment.id = e.id order by e.stagingOrder
+            AND d.environment.id = e.id order by e.stagingOrder, e.name
             """)
     List<Environment> findEnvironmentsForSystem(UUID systemId);
 

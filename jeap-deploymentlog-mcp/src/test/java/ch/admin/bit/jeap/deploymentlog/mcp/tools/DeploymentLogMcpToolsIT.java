@@ -52,7 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Tests what only the assembled application shows: the published tools and their schemas, the open MCP endpoint
- * (anonymous calls, no OAuth discovery) of an instance that is no OAuth2 resource server, reading real data inside the
+ * (anonymous calls) of an instance that is an OAuth2 resource server for its docs API, reading real data inside the
  * tool call, the error contract of the starter, and the Basic-auth REST API next to the MCP endpoint. The tool logic
  * itself (lookups, statuses, paging, parameter validation, errors) is covered by unit tests.
  */
@@ -63,6 +63,9 @@ class DeploymentLogMcpToolsIT {
     private static final String BASIC_WRITE = basicAuth("write:secret");
     private static final String BASIC_READ = basicAuth("read:secret");
     private static final Random RANDOM = new Random();
+    private static final String INITIALIZE_REQUEST = """
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",\
+            "capabilities":{},"clientInfo":{"name":"it","version":"1.0.0"}}}""";
 
     @LocalServerPort
     private int port;
@@ -243,11 +246,28 @@ class DeploymentLogMcpToolsIT {
     }
 
     @Test
-    void noOAuthProtectedResourceMetadata_isPublished() throws Exception {
+    void oAuthProtectedResourceMetadata_namesTheEndpointAndTheIssuer() throws Exception {
         HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl() + "/.well-known/oauth-protected-resource")).GET().build(), HttpResponse.BodyHandlers.ofString());
 
-        assertThat(response.statusCode()).as("MCP clients must not start an OAuth flow").isEqualTo(404);
+        // Published because every instance is an OAuth2 resource server (for the docs API); calls stay anonymous
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode metadata = objectMapper.readTree(response.body());
+        assertThat(metadata.get("resource").asString()).isEqualTo("https://deploymentlog.example.com/mcp");
+        assertThat(metadata.get("authorization_servers").get(0).asString()).isEqualTo("http://localhost:8180/auth");
+    }
+
+    @Test
+    void mcpEndpoint_rejectsAnInvalidToken() throws Exception {
+        HttpResponse<String> response = HttpClient.newHttpClient().send(HttpRequest.newBuilder()
+                        .uri(URI.create(baseUrl() + "/mcp"))
+                        .header("Content-Type", "application/json")
+                        .header("Accept", "application/json, text/event-stream")
+                        .header("Authorization", "Bearer not-a-jwt")
+                        .POST(HttpRequest.BodyPublishers.ofString(INITIALIZE_REQUEST)).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(401);
     }
 
     @Test
@@ -345,9 +365,7 @@ class DeploymentLogMcpToolsIT {
                 .uri(URI.create(baseUrl() + "/mcp"))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
-                .POST(HttpRequest.BodyPublishers.ofString("""
-                        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",\
-                        "capabilities":{},"clientInfo":{"name":"it","version":"1.0.0"}}}"""))
+                .POST(HttpRequest.BodyPublishers.ofString(INITIALIZE_REQUEST))
                 .build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }

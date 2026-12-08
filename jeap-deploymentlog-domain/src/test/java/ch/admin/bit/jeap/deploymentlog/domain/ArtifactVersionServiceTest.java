@@ -18,6 +18,8 @@ import static org.mockito.Mockito.verify;
 class ArtifactVersionServiceTest {
 
     @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock
     private ArtifactVersionRepository artifactVersionRepository;
     @InjectMocks
     private ArtifactVersionService artifactVersionService;

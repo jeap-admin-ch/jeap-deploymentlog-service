@@ -17,8 +17,18 @@ spring:
     database: h2
     database-platform: org.hibernate.dialect.H2Dialect
 
-# Deliberately no jeap.security.oauth2.resourceserver: the MCP endpoint is open and needs no authorization server
+# Every instance is a jEAP OAuth2 resource server, for the docs API. The MCP endpoint stays open anyway; the MCP
+# starter then needs the external URL of the endpoint for its OAuth protected resource metadata.
 jeap:
+  security:
+    oauth2:
+      resourceserver:
+        system-name: "jme"
+        authorization-server:
+          issuer: "http://localhost:8180/auth"
+  mcp:
+    security:
+      resource-uri: "https://deploymentlog.example.com/mcp"
   deploymentlog:
     documentation:
       root-url: "https://confluence.ch"

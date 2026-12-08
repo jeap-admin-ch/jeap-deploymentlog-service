@@ -4,16 +4,17 @@ import ch.admin.bit.jeap.deploymentlog.docgen.model.ComponentFlowDeploymentDto;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.ComponentFlowDto;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.ComponentPageDto;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.JiraIssueDto;
-import ch.admin.bit.jeap.deploymentlog.domain.Changelog;
 import ch.admin.bit.jeap.deploymentlog.domain.Component;
 import ch.admin.bit.jeap.deploymentlog.domain.Deployment;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentPageRepository;
-import ch.admin.bit.jeap.deploymentlog.domain.DeploymentState;
 import ch.admin.bit.jeap.deploymentlog.domain.Environment;
 import ch.admin.bit.jeap.deploymentlog.domain.StagingEnvironmentResolver;
 import ch.admin.bit.jeap.deploymentlog.domain.VersionDeploymentRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.StagingHistoryEntry;
 import ch.admin.bit.jeap.deploymentlog.jira.JiraWebClientProperties;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.ChangelogIssueKeys;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.ExternalLinks;
+import ch.admin.bit.jeap.deploymentlog.docgen.view.VersionLatency;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +25,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 
 @org.springframework.stereotype.Component
 @RequiredArgsConstructor
@@ -111,42 +110,22 @@ class ComponentPageDtoFactory {
     }
 
     private List<JiraIssueDto> jiraIssues(List<Deployment> deployments) {
-        return deployments.stream()
-                .map(Deployment::getChangelog)
-                .filter(Objects::nonNull)
-                .map(Changelog::getJiraIssueKeys)
-                .filter(Objects::nonNull)
-                .flatMap(java.util.Collection::stream)
-                .filter(key -> key != null && !key.isBlank())
-                .map(key -> key.trim().toUpperCase(Locale.ROOT))
-                .distinct()
-                .sorted()
+        return ChangelogIssueKeys.of(deployments).stream()
                 .map(key -> JiraIssueDto.builder().key(key).url(jiraIssueUrl(key)).build())
                 .toList();
     }
 
     private String jiraIssueUrl(String issueKey) {
-        String jiraUrl = jiraProperties.getUrl();
-        if (jiraUrl == null || jiraUrl.isBlank()) {
-            return null;
-        }
-        return (jiraUrl.endsWith("/") ? jiraUrl : jiraUrl + "/") + "browse/" + issueKey;
+        return ExternalLinks.jiraIssueUrl(jiraProperties.getUrl(), issueKey);
     }
 
     private String successfulDuration(List<StagingHistoryEntry> history, String version) {
-        ZonedDateTime start = firstSuccess(history, version, stageResolver.resolveStartEnvironment().getName());
-        ZonedDateTime end = firstSuccess(history, version, stageResolver.resolveDefaultFinalDeploymentEnvironment().getName());
-        if (start == null || end == null || end.isBefore(start)) {
+        Duration duration = VersionLatency.of(history, version, stageResolver.resolveStartEnvironment().getName(),
+                stageResolver.resolveDefaultFinalDeploymentEnvironment().getName());
+        if (duration == null) {
             return null;
         }
-        Duration duration = Duration.between(start, end);
         return "%02d:%02d:%02d".formatted(duration.toHours(), duration.toMinutesPart(), duration.toSecondsPart());
-    }
-
-    private ZonedDateTime firstSuccess(List<StagingHistoryEntry> history, String version, String environment) {
-        return history.stream().filter(d -> d.state() == DeploymentState.SUCCESS && !d.undeployment())
-                .filter(d -> d.version().equals(version) && d.environment().equals(environment))
-                .map(StagingHistoryEntry::startedAt).min(Comparator.naturalOrder()).orElse(null);
     }
 
     private String format(ZonedDateTime timestamp) {

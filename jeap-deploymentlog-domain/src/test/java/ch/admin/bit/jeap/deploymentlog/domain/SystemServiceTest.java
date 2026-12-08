@@ -24,6 +24,8 @@ import static org.mockito.Mockito.*;
 class SystemServiceTest {
 
     @Mock
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+    @Mock
     private SystemRepository systemRepository;
     @Mock
     private EnvironmentRepository environmentRepository;

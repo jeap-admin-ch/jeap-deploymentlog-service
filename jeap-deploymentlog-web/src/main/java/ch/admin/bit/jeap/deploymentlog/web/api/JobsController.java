@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.deploymentlog.web.api;
 import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGenerator;
 import ch.admin.bit.jeap.deploymentlog.docgen.service.DocgenAsyncService;
 import ch.admin.bit.jeap.deploymentlog.docgen.service.SchedulingService;
+import ch.admin.bit.jeap.deploymentlog.web.api.docs.DeploymentDigestProcessor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class JobsController {
     private final DocumentationGenerator documentationGenerator;
     private final SchedulingService schedulingService;
     private final DocgenAsyncService docgenAsyncService;
+    private final DeploymentDigestProcessor deploymentDigestProcessor;
 
     @PostMapping("/docgen")
     @Operation(summary = "Regenerate all Confluence Pages. For Testing/Developing only!")
@@ -81,5 +83,13 @@ public class JobsController {
                 LocalDate.parse(from, dateTimeFormatter).atStartOfDay(ZoneId.systemDefault()),
                 LocalDate.parse(to, dateTimeFormatter).atStartOfDay(ZoneId.systemDefault()));
         return new ResponseEntity<>(HttpStatus.OK);
+    }
+
+    @PostMapping("/docs-api/digests")
+    @Operation(summary = "Recompute the stored entity tags of the docs API deployment days in the background")
+    @PreAuthorize("hasRole('deploymentlog-write')")
+    public ResponseEntity<Void> recomputeDocsApiDigests() {
+        deploymentDigestProcessor.recomputeAll();
+        return new ResponseEntity<>(HttpStatus.ACCEPTED);
     }
 }

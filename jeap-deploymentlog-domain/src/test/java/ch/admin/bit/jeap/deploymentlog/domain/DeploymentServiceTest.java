@@ -1,6 +1,6 @@
 package ch.admin.bit.jeap.deploymentlog.domain;
 
-import ch.admin.bit.jeap.db.tx.RetryOnAwsJdbcFailover;
+import ch.admin.bit.jeap.db.tx.RetryOnDatabaseFailover;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.DeploymentNotFoundException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.DeploymentPageNotFoundException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.InvalidDeploymentStateForUpdateException;
@@ -34,7 +34,7 @@ class DeploymentServiceTest {
         var updateState = DeploymentService.class.getMethod("updateState", String.class, DeploymentState.class,
                 String.class, ZonedDateTime.class, Map.class);
 
-        assertThat(updateState.isAnnotationPresent(RetryOnAwsJdbcFailover.class)).isTrue();
+        assertThat(updateState.isAnnotationPresent(RetryOnDatabaseFailover.class)).isTrue();
         assertThat(new AnnotationTransactionAttributeSource()
                 .getTransactionAttribute(updateState, DeploymentService.class)).isNotNull();
     }

@@ -1,6 +1,7 @@
 # REST API
 
-All endpoints of the Deployment Log Service live under `/api`. This page describes them as they are
+All endpoints of the Deployment Log Service live under `/api`, except the read-only [docs API](docs-api.md) for the
+jEAP Doc Service under `/docs-api`. This page describes them as they are
 implemented by the controllers of `jeap-deploymentlog-web`; the authoritative, always-current specification
 is the OpenAPI document the service generates from the same controllers.
 
@@ -356,6 +357,7 @@ scheduled jobs do, see [Operations](operations.md#manual-triggers).
 | `POST /api/jobs/docgen/system/{systemName}?year=…`                   | `201`  | Regenerates the pages of one system asynchronously, optionally restricted to one year.           |
 | `POST /api/jobs/docgen/deployment/{deploymentId}`                    | `201`  | Regenerates the pages for a single deployment, addressed by its internal UUID.                    |
 | `POST /api/jobs/outdatedPageHousekeeping`                            | `200`  | Runs the housekeeping deleting outdated pages.                                                   |
+| `POST /api/jobs/docs-api/digests`                                    | `202`  | Queues every deployment to recompute the stored tags of the [docs API](docs-api.md#stored-day-tags) days, processed in the background. |
 | `POST /api/jobs/docgen/system/{systemName}/repairJiraLinks?from=…&to=…` | `200` | Repairs stable Jira remote links to already tracked DeploymentLog issue pages for issues referenced by deployments of one system started between `from` (inclusive) and `to` (exclusive), both `yyyy-MM-dd`. |
 
 ## Ready-for-deploy check
@@ -389,6 +391,7 @@ recorded.
 
 ## Related
 
+- [Docs API](docs-api.md)
 - [Getting Started](getting-started.md)
 - [Configuration](configuration.md)
 - [Architecture](architecture.md)

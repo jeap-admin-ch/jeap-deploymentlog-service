@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.deploymentlog.domain;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,5 +15,7 @@ public interface ArtifactVersionRepository {
     ArtifactVersion save(ArtifactVersion artifactVersion);
 
     List<ArtifactVersion> findAllByCoordinates(String coordinates);
+
+    List<ArtifactVersion> findAllByCoordinatesIn(Collection<String> coordinates);
 
 }
