@@ -38,8 +38,8 @@ public record DeploymentPayloadDto(
         @Schema(description = "The build jobs that built the deployed version, joined by coordinates and references; "
                               + "a link published after the deployment shows as well") List<LinkDto> buildJobLinks,
         @Schema(description = "null without a changelog") ChangelogDto changelog,
-        @Schema(description = "The entity tag of this payload, byte-identical to the ETag header of "
-                              + "deployments/{externalId}", example = "\"sha256:9b1f\"") String etag) {
+        @Schema(description = "The entity tag of this payload, the ETag header, unquoted, of "
+                              + "deployments/{externalId}", example = "sha256:9b1f") String etag) {
 
     public enum Kind {DEPLOYMENT, UNDEPLOYMENT}
 

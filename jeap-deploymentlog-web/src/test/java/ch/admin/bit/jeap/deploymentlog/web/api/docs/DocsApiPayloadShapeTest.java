@@ -15,9 +15,9 @@ class DocsApiPayloadShapeTest {
     /**
      * The shape of payload version {@link DeploymentDigests#PAYLOAD_VERSION}.
      */
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
     private static final String SHAPE =
-            "\"sha256:d3db23ef77588cba148eeea1b9283d89867b6ec875907ce6408ce1165b176012\"";
+            "sha256:4acce1ac09d905986c11fc4d16edef00b3b9a345fd757a2e2c973a4241464aa2";
 
     @Test
     void aChangeOfTheDeploymentPayload_increasesThePayloadVersion() {

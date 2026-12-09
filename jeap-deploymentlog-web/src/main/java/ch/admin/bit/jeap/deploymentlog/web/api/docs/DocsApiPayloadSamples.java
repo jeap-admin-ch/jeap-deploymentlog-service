@@ -35,7 +35,7 @@ final class DocsApiPayloadSamples {
     private static final String COMPONENT = "component";
     private static final String VERSION = "1.2.3";
     private static final String ISSUE_KEY = "PROJ-1";
-    private static final String ENTITY_TAG = "\"sha256:00\"";
+    private static final String ENTITY_TAG = "sha256:00";
     // Characters a mapper may escape differently
     private static final String TEXT = "Zürich \"quoted\" <b>&amp;</b>\n\t\u2028 🚀";
 

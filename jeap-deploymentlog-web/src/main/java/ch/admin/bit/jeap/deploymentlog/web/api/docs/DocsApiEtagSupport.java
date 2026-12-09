@@ -19,9 +19,10 @@ import java.util.Objects;
 /**
  * Entity tags and conditional requests for the docs API.
  * <p>
- * A tag is always {@code "sha256:<hex>"} over the serialized body, so the tag an index lists for a resource is
- * byte-identical to the tag that resource answers with, as long as both are computed from the same body - which is
- * why the indexes build every resource they list with the same code as the resource itself.
+ * A tag is always {@code sha256:<hex>} over the serialized body, so the tag an index lists for a resource is the tag
+ * that resource answers with, as long as both are computed from the same body - which is why the indexes build every
+ * resource they list with the same code as the resource itself. Bodies and the database hold the tag as is; only the
+ * {@code ETag} header quotes it ({@code "sha256:<hex>"}), as HTTP requires.
  * <p>
  * The bodies are serialized with a mapper of their own, with Jackson's defaults: the stored tags must not change with
  * the application's {@code spring.jackson.*} settings.
@@ -49,10 +50,17 @@ class DocsApiEtagSupport {
     static String entityTagOfBytes(byte[] serializedBody) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(serializedBody);
-            return "\"sha256:" + HexFormat.of().formatHex(hash) + "\"";
+            return "sha256:" + HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * The value of the {@code ETag} header for {@code entityTag}: the tag quoted, as HTTP requires.
+     */
+    static String headerValue(String entityTag) {
+        return "\"" + entityTag + "\"";
     }
 
     /**
@@ -64,14 +72,14 @@ class DocsApiEtagSupport {
     ResponseEntity<byte[]> respond(WebRequest request, Object body) {
         byte[] serialized = serialize(body);
         String entityTag = entityTagOfBytes(serialized);
-        if (request.checkNotModified(entityTag)) {
+        if (request.checkNotModified(headerValue(entityTag))) {
             // Spring writes the 304 itself, bypassing the ResponseEntity, so the directive is repeated here
             setNoCache(request);
             return null;
         }
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
-                .eTag(entityTag)
+                .eTag(headerValue(entityTag))
                 .cacheControl(CacheControl.noCache())
                 .body(serialized);
     }
@@ -116,7 +124,7 @@ class DocsApiEtagSupport {
         }
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
-                .eTag(serialized.entityTag())
+                .eTag(headerValue(serialized.entityTag()))
                 .cacheControl(CacheControl.noCache())
                 .body(serialized.body());
     }
@@ -128,7 +136,7 @@ class DocsApiEtagSupport {
      * @return true when the prepared {@code 304} is to be sent
      */
     boolean notModified(WebRequest request, String entityTag) {
-        if (request.checkNotModified(entityTag)) {
+        if (request.checkNotModified(headerValue(entityTag))) {
             setNoCache(request);
             return true;
         }
@@ -141,7 +149,7 @@ class DocsApiEtagSupport {
     ResponseEntity<byte[]> respond(String entityTag, Object body) {
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
-                .eTag(entityTag)
+                .eTag(headerValue(entityTag))
                 .cacheControl(CacheControl.noCache())
                 .body(serialize(body));
     }

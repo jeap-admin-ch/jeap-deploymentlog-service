@@ -65,8 +65,8 @@ class DeploymentsDocsApiIT extends DocsApiTestBase {
                 .andReturn();
         JsonNode payload = objectMapper.readTree(result.getResponse().getContentAsString());
 
-        assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(payload.get("etag").asString())
-                .matches("\"sha256:[0-9a-f]{64}\"");
+        assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(quoted(payload.get("etag").asString()));
+        assertThat(payload.get("etag").asString()).matches("sha256:[0-9a-f]{64}");
         assertThat(payload.get("externalId").asString()).isEqualTo(deployment.externalId());
         assertThat(payload.get("kind").asString()).isEqualTo("DEPLOYMENT");
         assertThat(payload.get("state").asString()).isEqualTo("SUCCESS");
@@ -133,7 +133,7 @@ class DeploymentsDocsApiIT extends DocsApiTestBase {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"))
                 .andReturn();
-        assertThat(dayResult.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(entry.get("etag").asString());
+        assertThat(dayResult.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(quoted(entry.get("etag").asString()));
         JsonNode deployments = objectMapper.readTree(dayResult.getResponse().getContentAsString()).get("deployments");
         assertThat(deployments).hasSize(2);
         assertThat(deployments.get(0).get("externalId").asString()).as("by start").isEqualTo(first.externalId());
@@ -295,7 +295,7 @@ class DeploymentsDocsApiIT extends DocsApiTestBase {
         awaitDigests();
 
         assertThat(etagOf("/docs-api/deployment-days/" + day)).isEqualTo(stored);
-        assertThat(entryOf(day).get("etag").asString()).isEqualTo(stored);
+        assertThat(quoted(entryOf(day).get("etag").asString())).isEqualTo(stored);
     }
 
     @Test
@@ -337,7 +337,7 @@ class DeploymentsDocsApiIT extends DocsApiTestBase {
                 .andExpect(status().isOk());
         String etagAfter = etagOf("/docs-api/deployment-days/" + day);
         assertThat(etagAfter).isNotEqualTo(etagBefore);
-        assertThat(entryOf(day).get("etag").asString()).as("the index lists the new tag").isEqualTo(etagAfter);
+        assertThat(quoted(entryOf(day).get("etag").asString())).as("the index lists the new tag").isEqualTo(etagAfter);
     }
 
     private JsonNode entryOf(LocalDate day) throws Exception {

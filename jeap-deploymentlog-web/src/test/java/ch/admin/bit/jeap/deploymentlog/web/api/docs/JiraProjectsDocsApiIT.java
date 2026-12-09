@@ -72,14 +72,14 @@ class JiraProjectsDocsApiIT extends DocsApiTestBase {
         String contentUrl = entry.get("contentUrl").asString();
         assertThat(contentUrl).isEqualTo("/docs-api/jira-projects/" + project + "/issues");
         assertThat(entry.get("issues").asInt()).isEqualTo(1);
-        assertThat(etagOf(contentUrl)).isEqualTo(entry.get("etag").asString());
+        assertThat(etagOf(contentUrl)).isEqualTo(quoted(entry.get("etag").asString()));
 
         recordDeployment(TestDeployment.of(system, "service", "1.0.0", "PROD", T0.plusHours(2))
                 .withJiraIssueKeys(project + "-1", project + "-2"));
 
         JsonNode changed = indexEntry(project);
-        assertThat(changed.get("etag").asString()).isNotEqualTo(entry.get("etag").asString())
-                .isEqualTo(etagOf(contentUrl));
+        assertThat(changed.get("etag").asString()).isNotEqualTo(entry.get("etag").asString());
+        assertThat(quoted(changed.get("etag").asString())).isEqualTo(etagOf(contentUrl));
         assertThat(changed.get("issues").asInt()).isEqualTo(2);
     }
 
@@ -103,8 +103,8 @@ class JiraProjectsDocsApiIT extends DocsApiTestBase {
 
         assertThat(firstEntry.get("issues").asInt()).isEqualTo(1);
         assertThat(secondEntry.get("issues").asInt()).isEqualTo(2);
-        assertThat(etagOf(firstEntry.get("contentUrl").asString())).isEqualTo(firstEntry.get("etag").asString());
-        assertThat(etagOf(secondEntry.get("contentUrl").asString())).isEqualTo(secondEntry.get("etag").asString());
+        assertThat(etagOf(firstEntry.get("contentUrl").asString())).isEqualTo(quoted(firstEntry.get("etag").asString()));
+        assertThat(etagOf(secondEntry.get("contentUrl").asString())).isEqualTo(quoted(secondEntry.get("etag").asString()));
     }
 
     @Test

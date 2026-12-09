@@ -87,15 +87,15 @@ Rules that hold for every resource:
       "group": null,
       "aliases": ["Autorisation"],
       "components": [{"name": "autorisaziun-permit-scs", "active": true}],
-      "currentState": {"etag": "\"sha256:41ab…\"", "contentUrl": "/docs-api/systems/Autorisaziun/current-state"},
-      "versionFlows": {"etag": "\"sha256:9c03…\"", "contentUrl": "/docs-api/systems/Autorisaziun/version-flows"}
+      "currentState": {"etag": "sha256:41ab…", "contentUrl": "/docs-api/systems/Autorisaziun/current-state"},
+      "versionFlows": {"etag": "sha256:9c03…", "contentUrl": "/docs-api/systems/Autorisaziun/version-flows"}
     }
   ]
 }
 ```
 
-Systems and components are sorted by name. The `etag` of `currentState` and `versionFlows` is byte-identical to the
-`ETag` header the resource answers with, so a consumer reads only the resources whose tag changed. To compute them,
+Systems and components are sorted by name. The `etag` of `currentState` and `versionFlows` is the `ETag` header the
+resource answers with, without its quotes, so a consumer reads only the resources whose tag changed. To compute them,
 the index builds both resources of every system: it costs as much as reading them all. It is therefore computed in
 the background and served as stored, as is the Jira projects index, see [Stored indexes](#stored-indexes). An entry
 may lag behind its resource by up to a refresh: the resource then answers with a newer tag than its entry, and the
@@ -178,14 +178,14 @@ versions, as on its Confluence page.
 ```json
 {
   "days": [
-    {"day": "2026-10-20", "deployments": 14, "etag": "\"sha256:5d1e…\"",
+    {"day": "2026-10-20", "deployments": 14, "etag": "sha256:5d1e…",
      "contentUrl": "/docs-api/deployment-days/2026-10-20"}
   ]
 }
 ```
 
 A day is a calendar day in Europe/Zurich, the day a deployment's `startedAt` falls on; days without a deployment are
-not listed. `etag` is byte-identical to the `ETag` header of the day once the queue is processed. Unlike the other
+not listed. `etag` is the `ETag` header of the day, without its quotes, once the queue is processed. Unlike the other
 indexes, these tags are stored rather than computed per request, see [Stored day tags](#stored-day-tags): right after
 a write, an entry may lag behind its day, which then answers with a newer tag.
 
@@ -236,13 +236,13 @@ the day yet.
   "buildJobLinks": [{"label": "Build", "url": "https://ci.example.com/build/42"}],
   "changelog": {"comment": "…", "comparedToVersion": "0.9.0",
                 "jiraIssues": [{"key": "PROJ-1", "url": "https://jira.example.com/browse/PROJ-1"}]},
-  "etag": "\"sha256:9b1f…\""
+  "etag": "sha256:9b1f…"
 }
 ```
 
 `kind` is `UNDEPLOYMENT` for a recorded undeployment (`sequence: UNDEPLOYED`). `buildJobLinks` are joined at read time
 from the artifact versions (by the deployment unit's coordinates) and references (by the reference identifiers), so a
-build job link published after the deployment shows as well. The body's `etag` equals the `ETag` header; it is
+build job link published after the deployment shows as well. The body's `etag` is the `ETag` header without its quotes; it is
 computed over the payload without it, so the same deployment carries the same tag inside a day.
 
 ### `GET /docs-api/jira-projects`
@@ -250,13 +250,13 @@ computed over the payload without it, so the same deployment carries the same ta
 ```json
 {
   "projects": [
-    {"key": "PROJ", "issues": 2, "etag": "\"sha256:77e0…\"", "contentUrl": "/docs-api/jira-projects/PROJ/issues"}
+    {"key": "PROJ", "issues": 2, "etag": "sha256:77e0…", "contentUrl": "/docs-api/jira-projects/PROJ/issues"}
   ]
 }
 ```
 
 Every project with at least one issue a deployment's changelog names, regardless of when the deployment started.
-`etag` is byte-identical to the `ETag` header of the project's issues; as for the systems, the index builds every
+`etag` is the `ETag` header of the project's issues, without its quotes; as for the systems, the index builds every
 project's issues to compute it.
 
 ### `GET /docs-api/jira-projects/{project}/issues`
@@ -286,9 +286,11 @@ naming the issue.
 
 ## Conditional requests
 
-Every resource carries a strong `ETag` of the form `"sha256:<hex>"` and `Cache-Control: no-cache`. A request whose
-`If-None-Match` matches the current `ETag` is answered `304 Not Modified` with an empty body. There is no `since`
-parameter: a consumer keeps the tags of the indexes' entries and reads the resources whose tag changed.
+Every resource carries a strong `ETag` of the form `"sha256:<hex>"` and `Cache-Control: no-cache`. The `etag` fields
+of the bodies hold the tag without the quotes HTTP requires in the header (`sha256:<hex>`); a consumer sends it quoted
+in `If-None-Match`. A request whose `If-None-Match` matches the current `ETag` is answered `304 Not Modified` with an
+empty body. There is no `since` parameter: a consumer keeps the tags of the indexes' entries and reads the resources
+whose tag changed.
 
 The tag is the SHA-256 of the body, except for a deployment, whose tag is that of its payload without the `etag`
 field, and a day, whose tag is that of the tags of its deployments, one per line in the order of the day.

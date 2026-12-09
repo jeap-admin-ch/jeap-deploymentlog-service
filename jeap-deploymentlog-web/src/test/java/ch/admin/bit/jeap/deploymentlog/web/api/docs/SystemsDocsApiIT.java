@@ -111,8 +111,8 @@ class SystemsDocsApiIT extends DocsApiTestBase {
         String versionFlowsUrl = entry.get("versionFlows").get("contentUrl").asString();
         assertThat(currentStateUrl).isEqualTo("/docs-api/systems/" + system + "/current-state");
         assertThat(versionFlowsUrl).isEqualTo("/docs-api/systems/" + system + "/version-flows");
-        assertThat(etagOf(currentStateUrl)).isEqualTo(entry.get("currentState").get("etag").asString());
-        assertThat(etagOf(versionFlowsUrl)).isEqualTo(entry.get("versionFlows").get("etag").asString());
+        assertThat(etagOf(currentStateUrl)).isEqualTo(quoted(entry.get("currentState").get("etag").asString()));
+        assertThat(etagOf(versionFlowsUrl)).isEqualTo(quoted(entry.get("versionFlows").get("etag").asString()));
     }
 
     @Test

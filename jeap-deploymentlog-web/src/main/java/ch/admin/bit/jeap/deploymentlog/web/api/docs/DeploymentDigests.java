@@ -37,7 +37,7 @@ class DeploymentDigests {
      * The version of the deployment payload the stored digests were computed for. Increase it with every change to
      * the payload: the service then recomputes all digests after its start.
      */
-    static final int PAYLOAD_VERSION = 2;
+    static final int PAYLOAD_VERSION = 3;
 
     /**
      * The runs a queue entry may fail in before it is set aside, logged, until the next start, recomputation or

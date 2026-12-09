@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class DocsApiDigestProcessingIT extends DocsApiTestBase {
 
-    private static final String ANOTHER_CONFIGURATION = "\"sha256:another-configuration\"";
+    private static final String ANOTHER_CONFIGURATION = "sha256:another-configuration";
 
     @MockitoSpyBean
     private DocsApiDtoFactory dtoFactory;
@@ -223,7 +223,7 @@ class DocsApiDigestProcessingIT extends DocsApiTestBase {
     @Test
     void digestsOfANewerPayloadVersion_areNeitherOverwrittenNorProcessed_whileTheDayIsReadLive() throws Exception {
         LocalDate day = LocalDate.of(2032, 6, 1);
-        DigestState newer = new DigestState(DeploymentDigests.PAYLOAD_VERSION + 1, "\"sha256:newer-payload\"");
+        DigestState newer = new DigestState(DeploymentDigests.PAYLOAD_VERSION + 1, "sha256:newer-payload");
         digestRepository.saveDigestState(newer);
         try {
             TestDeployment deployment = TestDeployment.of(uniqueName("System"), "service", "1.0.0", "DEV", noonOf(day))
@@ -248,7 +248,7 @@ class DocsApiDigestProcessingIT extends DocsApiTestBase {
             JsonNode dayPayload = objectMapper.readTree(response.getContentAsString());
             assertThat(dayPayload.get("deployments")).hasSize(1);
             String deploymentEtag = dayPayload.get("deployments").get(0).get("etag").asString();
-            assertThat(response.getHeader("ETag")).isEqualTo(DeploymentDigests.dayEtag(List.of(deploymentEtag)));
+            assertThat(response.getHeader("ETag")).isEqualTo(quoted(DeploymentDigests.dayEtag(List.of(deploymentEtag))));
 
             // After a rollback, the recomputation job makes this instance's payload version the one computed for
             processor.recomputeAll();

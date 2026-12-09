@@ -189,6 +189,13 @@ abstract class DocsApiTestBase {
         return JeapAuthenticationTestTokenBuilder.create().build();
     }
 
+    /**
+     * The {@code ETag} header value of a tag listed in a body: the bodies hold the tag unquoted.
+     */
+    protected static String quoted(String tag) {
+        return "\"" + tag + "\"";
+    }
+
     protected String etagOf(String path) throws Exception {
         return mockMvc.perform(get(path).with(authentication(tokenWithDocumentationRead())))
                 .andExpect(status().isOk())
