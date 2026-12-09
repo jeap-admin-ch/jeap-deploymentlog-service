@@ -47,8 +47,13 @@ class DocsApiConfiguration {
         }
     }
 
+    /**
+     * Static, so that the group does not need an instance of this class: with the actuator on a port of its own,
+     * springdoc fetches every {@link GroupedOpenApi} in a bean factory post-processor, before constructor injection is
+     * available, and this class has no default constructor.
+     */
     @Bean
-    GroupedOpenApi docsApi() {
+    static GroupedOpenApi docsApi() {
         return GroupedOpenApi.builder()
                 .group("DeploymentLog-Service-Docs-API")
                 .pathsToMatch(DocsApiPaths.DOCS_API + "/**")
