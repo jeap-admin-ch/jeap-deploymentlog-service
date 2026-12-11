@@ -21,11 +21,15 @@ public class JiraIssueRemoteLinkRepositoryImpl implements JiraIssueRemoteLinkRep
         return repository.findById(issueKey).map(JiraIssueRemoteLink::getUrl);
     }
 
+    /**
+     * Inserts or overwrites the issue's row without a find-then-insert, so that two instances recording the same new
+     * issue at once do not violate its primary key: the second insert does nothing, and the update overwrites.
+     */
     @Override
     @Transactional
     public void recordWritten(String issueKey, String url, ZonedDateTime writtenAt) {
-        repository.findById(issueKey).ifPresentOrElse(
-                link -> link.rewritten(url, writtenAt),
-                () -> repository.save(JiraIssueRemoteLink.written(issueKey, url, writtenAt)));
+        if (repository.insertIfAbsent(issueKey, url, writtenAt) == 0) {
+            repository.update(issueKey, url, writtenAt);
+        }
     }
 }

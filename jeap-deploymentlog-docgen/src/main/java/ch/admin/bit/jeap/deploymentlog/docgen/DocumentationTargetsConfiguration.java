@@ -15,6 +15,7 @@ class DocumentationTargetsConfiguration {
     static final String WEBHOOK_PREFIX = "jeap.deploymentlog.doc-service.webhook.";
     static final String DOC_SERVICE_PREFIX = "jeap.deploymentlog.doc-service.";
     static final String LINKS_TARGET = "jeap.deploymentlog.documentation.links-target";
+    static final String CONFLUENCE_ENABLED = "jeap.deploymentlog.documentation.confluence.enabled";
     static final String DETAILS_URL_SUFFIX = "?id=";
 
     DocumentationTargetsConfiguration(DocumentationTargetProperties targets, DocServiceProperties docService) {
@@ -22,6 +23,12 @@ class DocumentationTargetsConfiguration {
     }
 
     static void check(DocumentationTargetProperties targets, DocServiceProperties docService) {
+        if (!targets.isConfluenceEnabled() && !targets.isLinksTargetDocService()) {
+            throw new IllegalStateException("Confluence publication is off ('" + CONFLUENCE_ENABLED + "' is false), but '"
+                    + LINKS_TARGET + "' is still 'confluence': the deployment link and the Jira issue links of every "
+                    + "new deployment would point to Confluence pages that are no longer generated. Set '"
+                    + LINKS_TARGET + "' to 'doc-service', or switch Confluence publication on again.");
+        }
         DocServiceProperties.Webhook webhook = docService.getWebhook();
         if (webhook.isEnabled()) {
             List<String> missing = new ArrayList<>();

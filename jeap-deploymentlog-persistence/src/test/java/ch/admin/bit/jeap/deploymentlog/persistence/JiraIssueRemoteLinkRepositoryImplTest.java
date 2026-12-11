@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.deploymentlog.persistence;
 
 import ch.admin.bit.jeap.deploymentlog.domain.JiraIssueRemoteLinkRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -17,6 +18,9 @@ class JiraIssueRemoteLinkRepositoryImplTest {
     @Autowired
     private JiraIssueRemoteLinkRepository repository;
 
+    @Autowired
+    private EntityManager entityManager;
+
     @Test
     void knowsNoUrlOfAnIssueWhoseLinkWasNeverWritten() {
         assertThat(repository.findWrittenUrl("JEAP-1")).isEmpty();
@@ -32,5 +36,17 @@ class JiraIssueRemoteLinkRepositoryImplTest {
 
         assertThat(repository.findWrittenUrl("JEAP-1")).contains("https://new-docs.example.com/changes/jeap/jeap-1/");
         assertThat(repository.findWrittenUrl("JEAP-2")).contains("https://docs.example.com/changes/jeap/jeap-2/");
+    }
+
+    @Test
+    void overwritesTheRowAnotherInstanceInsertedMeanwhile() {
+        // Another instance recorded the same new issue after this one found no row: its insert must not fail
+        entityManager.createNativeQuery("insert into jira_issue_remote_link (issue_key, url, written_at) "
+                        + "values ('JEAP-3', 'https://other.example.com/changes/jeap/jeap-3/', current_timestamp)")
+                .executeUpdate();
+
+        repository.recordWritten("JEAP-3", "https://docs.example.com/changes/jeap/jeap-3/", ZonedDateTime.now());
+
+        assertThat(repository.findWrittenUrl("JEAP-3")).contains("https://docs.example.com/changes/jeap/jeap-3/");
     }
 }

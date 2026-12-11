@@ -55,6 +55,8 @@ Prefix `jeap.deploymentlog.doc-service`:
 
 The application does not start with a combination that cannot work, and the error names the setting to change:
 
+- Confluence off while the links target is still `confluence`: every new deployment link and Jira link would
+  point to a Confluence page that is no longer generated. Move the links first (phase 2);
 - the webhook on without its URL or client registration;
 - `links-target: doc-service` with the webhook off;
 - `links-target: doc-service` without `details-url-prefix` or `site-url`;

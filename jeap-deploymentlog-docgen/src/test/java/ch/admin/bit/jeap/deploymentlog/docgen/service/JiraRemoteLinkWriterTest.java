@@ -25,9 +25,9 @@ import org.mockito.quality.Strictness;
 
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -126,6 +126,39 @@ class JiraRemoteLinkWriterTest {
     }
 
     @Test
+    void oneFailingIssueDoesNotStopTheLinksOfTheOthers() {
+        UUID deploymentId = deploymentReferencing("JEAP-2", "JEAP-1", "OTHER-2");
+        when(remoteLinkRepository.findWrittenUrl("JEAP-2")).thenThrow(new IllegalStateException("database failover"));
+
+        writer.writeLinksOfDeployment(deploymentId);
+
+        verify(jiraAdapter).updateIssueDocServiceRemoteLink("JEAP-1", JEAP_1_URL);
+        verify(jiraAdapter).updateIssueDocServiceRemoteLink("OTHER-2", OTHER_2_URL);
+        verify(jiraAdapter, never()).updateIssueDocServiceRemoteLink(eq("JEAP-2"), anyString());
+        verify(remoteLinkRepository).recordWritten(eq("JEAP-1"), eq(JEAP_1_URL), any(ZonedDateTime.class));
+        verify(remoteLinkRepository).recordWritten(eq("OTHER-2"), eq(OTHER_2_URL), any(ZonedDateTime.class));
+    }
+
+    @Test
+    void aFailingRecordDoesNotStopTheRepairOfTheOtherIssues() {
+        System system = mock(System.class);
+        ZonedDateTime from = ZonedDateTime.parse("2026-12-01T00:00:00+01:00[Europe/Zurich]");
+        ZonedDateTime to = ZonedDateTime.parse("2026-12-10T00:00:00+01:00[Europe/Zurich]");
+        when(systemRepository.findByNameIgnoreCase("orders")).thenReturn(Optional.of(system));
+        Deployment deployment = deploymentWithIssues("JEAP-1", "OTHER-2");
+        when(deploymentRepository.findAllDeploymentsForSystemStartedBetween(system, from, to))
+                .thenReturn(List.of(deployment));
+        // The repair writes in key order, so JEAP-1 fails first
+        doThrow(new IllegalStateException("duplicate key")).when(remoteLinkRepository)
+                .recordWritten(eq("JEAP-1"), anyString(), any());
+
+        writer.repair("orders", from, to);
+
+        verify(jiraAdapter).updateIssueDocServiceRemoteLink("OTHER-2", OTHER_2_URL);
+        verify(remoteLinkRepository).recordWritten(eq("OTHER-2"), eq(OTHER_2_URL), any(ZonedDateTime.class));
+    }
+
+    @Test
     void writesNothingWhileTheLinksPointToConfluence() {
         targets.setLinksTarget(DocumentationTargetProperties.LinksTarget.CONFLUENCE);
         UUID deploymentId = deploymentReferencing("JEAP-1");
@@ -184,7 +217,8 @@ class JiraRemoteLinkWriterTest {
 
     private static Deployment deploymentWithIssues(String... issueKeys) {
         Changelog changelog = mock(Changelog.class);
-        when(changelog.getJiraIssueKeys()).thenReturn(Set.of(issueKeys));
+        // In the given order, so that a test can make the first issue fail
+        when(changelog.getJiraIssueKeys()).thenReturn(new LinkedHashSet<>(List.of(issueKeys)));
         Deployment deployment = mock(Deployment.class);
         when(deployment.getChangelog()).thenReturn(changelog);
         return deployment;

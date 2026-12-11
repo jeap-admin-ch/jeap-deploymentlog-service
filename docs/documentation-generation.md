@@ -267,9 +267,10 @@ writes no Confluence link any more. Instead, after a deployment is started, each
 stable remote link (same `globalId`, so the Confluence link is replaced, not duplicated), pointing at the issue's page
 on the Doc Service, `<site-url>changes/<project>/<issue>/` in the Doc Service's slug form, with the application name
 "jEAP Doc Service". The URL last written to an issue is stored (`jira_issue_remote_link`), so Jira is only called
-when it changes. The writes run in the background and are deduplicated per deployment; a write that Jira did not
-accept is not stored and is retried by the next deployment naming the issue, or by `repairJiraLinks`, which with this
-target rewrites the links of its range even if they were written already.
+when it changes. The writes run in the background and are deduplicated per deployment; a failing issue does not stop
+the others of the deployment or repair. A write that Jira did not accept is not stored and is retried by the next
+deployment naming the issue, or by `repairJiraLinks`, which with this target rewrites the links of its range even if
+they were written already.
 
 The Doc Service shows issue pages only for recently active issues, so the link of an older issue may lead to a page
 that does not exist, as links to old issues already do on Confluence.

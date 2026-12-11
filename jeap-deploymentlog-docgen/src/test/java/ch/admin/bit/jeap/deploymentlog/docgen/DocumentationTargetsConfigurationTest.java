@@ -18,6 +18,7 @@ class DocumentationTargetsConfigurationTest {
     private static final String DETAILS_URL_PREFIX = "jeap.deploymentlog.doc-service.details-url-prefix=https://doc.example.com/site/deployments/deployment/?id=";
     private static final String SITE_URL = "jeap.deploymentlog.doc-service.site-url=https://doc.example.com/site/deployments/";
     private static final String LINKS_TO_DOC_SERVICE = "jeap.deploymentlog.documentation.links-target=doc-service";
+    private static final String CONFLUENCE_OFF = "jeap.deploymentlog.documentation.confluence.enabled=false";
 
     @Configuration
     @EnableConfigurationProperties
@@ -42,7 +43,7 @@ class DocumentationTargetsConfigurationTest {
 
     @Test
     void bindsEverySetting() {
-        runner.withPropertyValues("jeap.deploymentlog.documentation.confluence.enabled=false", LINKS_TO_DOC_SERVICE,
+        runner.withPropertyValues(CONFLUENCE_OFF, LINKS_TO_DOC_SERVICE,
                         WEBHOOK_ON, WEBHOOK_URL, WEBHOOK_CLIENT, DETAILS_URL_PREFIX, SITE_URL,
                         "jeap.deploymentlog.doc-service.webhook.timeout=PT3S")
                 .run(context -> {
@@ -65,6 +66,20 @@ class DocumentationTargetsConfigurationTest {
     void bothTargetsCanRunAtOnce() {
         runner.withPropertyValues(WEBHOOK_ON, WEBHOOK_URL, WEBHOOK_CLIENT)
                 .run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @Test
+    void refusesConfluenceOffWhileTheLinksStillPointToConfluence() {
+        runner.withPropertyValues(CONFLUENCE_OFF, WEBHOOK_ON, WEBHOOK_URL, WEBHOOK_CLIENT, DETAILS_URL_PREFIX, SITE_URL)
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("'jeap.deploymentlog.documentation.links-target' is still 'confluence'"));
+    }
+
+    @Test
+    void refusesConfluenceOffWithoutAnyOtherTarget() {
+        runner.withPropertyValues(CONFLUENCE_OFF)
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("jeap.deploymentlog.documentation.links-target"));
     }
 
     @Test

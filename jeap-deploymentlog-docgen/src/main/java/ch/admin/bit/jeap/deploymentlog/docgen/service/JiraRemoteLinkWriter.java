@@ -114,7 +114,20 @@ public class JiraRemoteLinkWriter {
         }
     }
 
+    /**
+     * Writes one issue's link. A failure is logged and stops neither the deployment's nor the repair's other issues;
+     * the link is written the next time a deployment names the issue, or by a repair.
+     */
     private void write(JiraIssueKey.Parsed issueKey, boolean regardlessOfRecord) {
+        try {
+            writeOrSkip(issueKey, regardlessOfRecord);
+        } catch (Exception ex) {
+            log.warn("Failed to write the Doc Service link of Jira issue {}; it is written the next time a deployment "
+                    + "names the issue, or by the Jira link repair", value(ISSUE_KEY, issueKey.issueKey()), ex);
+        }
+    }
+
+    private void writeOrSkip(JiraIssueKey.Parsed issueKey, boolean regardlessOfRecord) {
         String url = links.jiraIssuePageUrl(issueKey);
         String key = issueKey.issueKey();
         if (!regardlessOfRecord) {

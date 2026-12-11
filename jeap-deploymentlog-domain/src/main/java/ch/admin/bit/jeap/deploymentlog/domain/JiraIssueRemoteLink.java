@@ -11,7 +11,8 @@ import java.time.ZonedDateTime;
 
 /**
  * The URL last written into the remote link of a Jira issue that points to the Doc Service, so that the link is only
- * written again when its URL changes. One per issue, keyed by the normalized issue key.
+ * written again when its URL changes. One per issue, keyed by the normalized issue key. Written only by
+ * {@link JiraIssueRemoteLinkRepository#recordWritten}, as an upsert.
  */
 @Entity
 @Getter
@@ -26,19 +27,4 @@ public class JiraIssueRemoteLink {
 
     @Column(nullable = false)
     private ZonedDateTime writtenAt;
-
-    private JiraIssueRemoteLink(String issueKey, String url, ZonedDateTime writtenAt) {
-        this.issueKey = issueKey;
-        this.url = url;
-        this.writtenAt = writtenAt;
-    }
-
-    public static JiraIssueRemoteLink written(String issueKey, String url, ZonedDateTime writtenAt) {
-        return new JiraIssueRemoteLink(issueKey, url, writtenAt);
-    }
-
-    public void rewritten(String newUrl, ZonedDateTime at) {
-        this.url = newUrl;
-        this.writtenAt = at;
-    }
 }
