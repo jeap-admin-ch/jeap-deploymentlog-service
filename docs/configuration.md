@@ -16,7 +16,79 @@ instead of being silently ignored.
 | `jeap.deploymentlog.documentation.root-url` | —     | Prefix a generated Confluence page id is appended to. Used for the `GET /api/deployment-doc/…` redirect and for the remote links written into Jira issues. Required — the application does not start without it. |
 
 Since the page id is appended verbatim, the value has to end where the id belongs, for example
-`https://confluence.example.com/pages/viewpage.action?pageId=`.
+`https://confluence.example.com/pages/viewpage.action?pageId=`. While the links target is `doc-service` (see
+below), the property is still required but not used for new links.
+
+## Documentation targets (Confluence and the Doc Service)
+
+The deployment documentation moves from Confluence to the [jEAP Doc Service](https://github.com/jeap-admin-ch/jeap-doc-service).
+Three switches control the move. They are independent, so an instance can feed both targets at the same time:
+
+| Property                                             | Default      | Kind         | Description |
+|------------------------------------------------------|--------------|--------------|-------------|
+| `jeap.deploymentlog.documentation.confluence.enabled` | `true`       | transitional | Generates and publishes the Confluence pages and runs their repair, housekeeping and lag metrics. When off, no Confluence request is sent and no page tracking is written. Data retention still deletes the expired deployments. |
+| `jeap.deploymentlog.doc-service.webhook.enabled`     | `false`      | lasting      | Calls the Doc Service's webhook after a deployment, an undeployment or a final state is recorded, see [Docs API](docs-api.md#webhook). |
+| `jeap.deploymentlog.documentation.links-target`      | `confluence` | transitional | Where the deployment link (`GET /api/deployment-doc/{id}`) and the Jira issue links written from now on point: `confluence` or `doc-service`. |
+
+The transitional switches go away together with the Confluence integration. The webhook switch stays: an instance
+without a Doc Service keeps it off.
+
+The usual sequence is:
+
+| Phase | `confluence.enabled` | `webhook.enabled` | `links-target` | Effect |
+|-------|----------------------|-------------------|----------------|--------|
+| 0 - before the move | `true`  | `false` | `confluence`  | As before. |
+| 1 - feed both       | `true`  | `true`  | `confluence`  | The Doc Service builds its site; users still land on Confluence. |
+| 2 - switch links    | `true`  | `true`  | `doc-service` | New links point to the Doc Service; Confluence is still kept up to date. |
+| 3 - Confluence off  | `false` | `true`  | `doc-service` | Only the Doc Service is fed. |
+
+Prefix `jeap.deploymentlog.doc-service`:
+
+| Property                     | Default | Description |
+|------------------------------|---------|-------------|
+| `webhook.enabled`            | `false` | See above. |
+| `webhook.url`                | —       | URL of the Doc Service's webhook, e.g. `https://doc.example.com/doc-service/api/deployment-log/webhook`. Required while the webhook is on. |
+| `webhook.client-registration`| —       | Id of the Spring Security OAuth2 client registration (client credentials) the webhook is called with. Its token must carry the Doc Service's role `deployment-log-notifications` / `write`. Required while the webhook is on. |
+| `webhook.timeout`            | `10s`   | Connect and read timeout of the call. |
+| `details-url-prefix`         | —       | URL of the deployment site's details page up to its query value. It must end in `?id=`, e.g. `https://doc.example.com/site/deployments/deployment/?id=`. The deployment link appends the percent-encoded external ID. Required while the links target is `doc-service`. |
+| `site-url`                   | —       | Root URL of the deployment site, e.g. `https://doc.example.com/site/deployments/`. The Jira issue links point to `<site-url>changes/<project>/<issue>/`. A missing trailing slash is added. Required while the links target is `doc-service`. |
+
+The application does not start with a combination that cannot work, and the error names the setting to change:
+
+- the webhook on without its URL or client registration;
+- `links-target: doc-service` with the webhook off;
+- `links-target: doc-service` without `details-url-prefix` or `site-url`;
+- a `details-url-prefix` that does not end in `?id=`.
+
+An example of phase 2 (the client registration is that of Spring Security; keep the secret in the platform's secret
+store):
+
+```yaml
+jeap:
+  deploymentlog:
+    documentation:
+      links-target: doc-service
+    doc-service:
+      webhook:
+        enabled: true
+        url: https://doc.example.com/doc-service/api/deployment-log/webhook
+        client-registration: doc-service
+      details-url-prefix: https://doc.example.com/site/deployments/deployment/?id=
+      site-url: https://doc.example.com/site/deployments/
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          doc-service:
+            provider: example-auth
+            client-id: deploymentlog
+            client-secret: ${DOC_SERVICE_CLIENT_SECRET}
+            authorization-grant-type: client_credentials
+        provider:
+          example-auth:
+            token-uri: https://auth.example.com/realms/example/protocol/openid-connect/token
+```
 
 ## API users
 

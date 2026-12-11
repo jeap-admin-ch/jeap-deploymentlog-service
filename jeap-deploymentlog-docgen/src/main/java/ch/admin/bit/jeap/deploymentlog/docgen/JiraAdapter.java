@@ -38,4 +38,24 @@ public class JiraAdapter {
         }
         return false;
     }
+
+    /**
+     * Writes the issue's stable link pointing to the Doc Service.
+     *
+     * @return whether Jira accepted the link; failures are logged and counted, not thrown
+     */
+    public boolean updateIssueDocServiceRemoteLink(String jiraIssueKey, String url) {
+        try {
+            jiraWebClient.upsertDeploymentLogIssueDocServiceRemoteLink(jiraIssueKey, url);
+            return true;
+        } catch (JiraIssueNotFoundException ex) {
+            log.warn("Skipping the Doc Service issue link because Jira issue {} does not exist or is not visible",
+                    value("jiraIssueKey", ex.getIssueKey()));
+        } catch (Exception ex) {
+            remoteLinkErrorCounter.increment();
+            log.warn("Failed to update the Doc Service issue link for Jira issue {}",
+                    value("jiraIssueKey", jiraIssueKey), ex);
+        }
+        return false;
+    }
 }

@@ -29,10 +29,12 @@ class JiraIssuePageGeneratorTest {
     @Mock private JiraAdapter jiraAdapter;
     private JiraIssuePageGenerator generator;
 
+    private final DocumentationTargetProperties targets = new DocumentationTargetProperties();
+
     @BeforeEach
     void setUp() {
         generator = new JiraIssuePageGenerator(confluenceAdapter, templateRenderer, dtoFactory, pageRepository,
-                jiraAdapter);
+                jiraAdapter, targets);
         JiraIssuePageDto dto = JiraIssuePageDto.builder().issueKey("JEAP-1").deployments(List.of()).build();
         lenient().when(dtoFactory.create(anyCollection())).thenReturn(List.of(dto));
         lenient().when(dtoFactory.confluencePageUrl("issue-page")).thenReturn("https://confluence/issue-page");
@@ -53,6 +55,21 @@ class JiraIssuePageGeneratorTest {
         assertThat(captor.getValue().getPageId()).isEqualTo("issue-page");
         assertThat(links).containsEntry("JEAP-1", "https://confluence/issue-page");
         verify(jiraAdapter).updateIssuePageRemoteLink("JEAP-1", "issue-page");
+    }
+
+    @Test
+    void writesNoConfluenceLinkWhileTheLinksTargetIsTheDocService() {
+        targets.setLinksTarget(DocumentationTargetProperties.LinksTarget.DOC_SERVICE);
+        when(pageRepository.findByIssueKey("JEAP-1")).thenReturn(Optional.empty());
+        when(confluenceAdapter.findPageByTitle("project-page", "JEAP-1")).thenReturn(Optional.empty());
+        when(confluenceAdapter.addOrUpdatePageUnderAncestor(eq("project-page"), eq("JEAP-1"), any()))
+                .thenReturn("issue-page");
+
+        generator.generatePages("project-page", "JEAP", List.of("JEAP-1"));
+
+        // The page is still published to Confluence, but the issue's link points to the Doc Service
+        verify(pageRepository).save(any(JiraIssuePage.class));
+        verifyNoInteractions(jiraAdapter);
     }
 
     @Test

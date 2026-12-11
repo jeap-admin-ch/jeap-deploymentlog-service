@@ -21,6 +21,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class JiraWebClientImpl implements JiraWebClient {
 
+    static final String DOC_SERVICE_APPLICATION_NAME = "jEAP Doc Service";
+
     /**
      * Syntactically valid jira issue keys: project key (starting with a letter, at least two characters),
      * a dash and the issue number. Anything else is never sent to jira and directly reported as not found.
@@ -90,15 +92,25 @@ public class JiraWebClientImpl implements JiraWebClient {
 
     @Override
     public void upsertDeploymentLogIssuePageRemoteLink(String jiraIssueKey, String pageId) {
+        upsertDeploymentLogIssueRemoteLink(jiraIssueKey, documentationRootUrl + pageId,
+                Map.of("type", "com.atlassian.confluence", "name", "Confluence"));
+    }
+
+    @Override
+    public void upsertDeploymentLogIssueDocServiceRemoteLink(String jiraIssueKey, String url) {
+        upsertDeploymentLogIssueRemoteLink(jiraIssueKey, url, Map.of("name", DOC_SERVICE_APPLICATION_NAME));
+    }
+
+    private void upsertDeploymentLogIssueRemoteLink(String jiraIssueKey, String linkUrl, Map<String, String> application) {
         final String normalizedIssueKey = jiraIssueKey.trim().toUpperCase(Locale.ROOT);
         final String url = "/issue/" + normalizedIssueKey + "/remotelink";
-        final String confluenceLink = documentationRootUrl + pageId;
+        // The global ID identifies the link: writing it again overwrites the issue's link, whatever it points to
         final Map<String, Object> body = Map.of(
-                "application", Map.of("type", "com.atlassian.confluence", "name", "Confluence"),
+                "application", application,
                 "relationship", "mentioned in",
                 "globalId", "appId=%s&deploymentLogIssue=%s".formatted(appId, normalizedIssueKey),
                 "object", Map.of(
-                        "url", confluenceLink,
+                        "url", linkUrl,
                         "title", "DeploymentLog Issue " + normalizedIssueKey));
 
         try {
@@ -111,7 +123,7 @@ public class JiraWebClientImpl implements JiraWebClient {
         } catch (HttpClientErrorException.NotFound ex) {
             throw new JiraIssueNotFoundException(normalizedIssueKey, ex);
         }
-        log.info("Jira issue '{}' updated with stable DeploymentLog issue page link", normalizedIssueKey);
+        log.info("Jira issue '{}' updated with stable DeploymentLog issue link '{}'", normalizedIssueKey, linkUrl);
     }
 
     @Override

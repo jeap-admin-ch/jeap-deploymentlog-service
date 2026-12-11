@@ -205,6 +205,7 @@ public class DeploymentService {
         deploymentStagingService.prepare(savedDeployment, finalDeploymentEnvironmentNames);
         eventPublisher.publishEvent(DeploymentStartedMetricEvent.from(savedDeployment));
         eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(savedDeployment.getId()));
+        eventPublisher.publishEvent(DeploymentRecordedEvent.started(savedDeployment.getId()));
         return new DeploymentCreationResult(savedDeployment.getId(), true);
     }
 
@@ -245,6 +246,7 @@ public class DeploymentService {
 
         Deployment savedUndeployment = deploymentRepository.save(deployment);
         eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(savedUndeployment.getId()));
+        eventPublisher.publishEvent(DeploymentRecordedEvent.undeploymentStarted(savedUndeployment.getId()));
         return savedUndeployment;
     }
 
@@ -308,7 +310,17 @@ public class DeploymentService {
 
         deployment.resumePageGeneration();
         eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(deployment.getId()));
+        eventPublisher.publishEvent(DeploymentRecordedEvent.finished(deployment.getId(), deployment.getState()));
         return deployment.getId();
+    }
+
+    /**
+     * Whether the deployment is recorded, read on the primary: a pipeline may ask right after recording it, before
+     * the read replica holds it.
+     */
+    @Transactional(readOnly = true)
+    public boolean isRecorded(String externalId) {
+        return deploymentRepository.findByExternalId(externalId).isPresent();
     }
 
     @TransactionalReadReplica

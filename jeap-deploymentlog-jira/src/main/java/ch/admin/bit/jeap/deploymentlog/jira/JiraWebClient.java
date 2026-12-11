@@ -25,6 +25,16 @@ public interface JiraWebClient {
     void upsertDeploymentLogIssuePageRemoteLink(String jiraIssueKey, String pageId);
 
     /**
+     * Creates or updates the same stable DeploymentLog issue link as
+     * {@link #upsertDeploymentLogIssuePageRemoteLink}, pointing to the issue's page on the Doc Service's deployment
+     * site. As the link's identity stays the same, an existing link to Confluence is overwritten, and the issue keeps
+     * one link.
+     *
+     * @throws JiraIssueNotFoundException if the issue does not exist or is not visible to the Jira user
+     */
+    void upsertDeploymentLogIssueDocServiceRemoteLink(String jiraIssueKey, String url);
+
+    /**
      * Search the labels of the given jira issues. Issue keys that cannot be resolved in jira (issue does not
      * exist, is not readable, or the key is syntactically invalid) never fail the search - they are reported
      * in {@link JiraIssuesSearchResult#getNotFoundIssueKeys()}.

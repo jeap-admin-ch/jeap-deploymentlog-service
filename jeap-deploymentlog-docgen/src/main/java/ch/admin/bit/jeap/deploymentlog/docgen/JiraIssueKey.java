@@ -4,6 +4,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.List;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -32,6 +34,16 @@ public final class JiraIssueKey {
      */
     public static boolean isProjectKey(String normalizedKey) {
         return normalizedKey != null && PROJECT_KEY.matcher(normalizedKey).matches();
+    }
+
+    /**
+     * @return the valid keys of a deployment's changelog, parsed; invalid ones are left out with a warning
+     */
+    public static List<Parsed> parseAll(Collection<String> rawKeys) {
+        if (rawKeys == null) {
+            return List.of();
+        }
+        return rawKeys.stream().map(JiraIssueKey::parse).flatMap(Optional::stream).distinct().toList();
     }
 
     public static Optional<Parsed> parse(String rawKey) {

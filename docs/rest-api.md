@@ -182,9 +182,13 @@ contract.
 
 ### `GET /api/deployment-doc/{id}` — jump to the generated page
 
-Public, no authentication. Responds `302 Found` with a `Location` header pointing at the generated
-Confluence page of that deployment, built from `jeap.deploymentlog.documentation.root-url` plus the page id.
-`404` if the deployment or its page does not exist.
+Public, no authentication. Responds `302 Found` with a `Location` header. Where it points depends on
+`jeap.deploymentlog.documentation.links-target` (see [Configuration](configuration.md#documentation-targets-confluence-and-the-doc-service)):
+
+- `confluence` (default): the generated Confluence page of that deployment, built from
+  `jeap.deploymentlog.documentation.root-url` plus the page id. `404` if the deployment or its page does not exist.
+- `doc-service`: the deployment's details page on the Doc Service, `jeap.deploymentlog.doc-service.details-url-prefix`
+  plus the percent-encoded external ID. `404` if the deployment does not exist; no Confluence page is needed.
 
 ## Systems
 
@@ -358,7 +362,10 @@ scheduled jobs do, see [Operations](operations.md#manual-triggers).
 | `POST /api/jobs/docgen/deployment/{deploymentId}`                    | `201`  | Regenerates the pages for a single deployment, addressed by its internal UUID.                    |
 | `POST /api/jobs/outdatedPageHousekeeping`                            | `200`  | Runs the housekeeping deleting outdated pages.                                                   |
 | `POST /api/jobs/docs-api/digests`                                    | `202`  | Queues every deployment to recompute the stored tags of the [docs API](docs-api.md#stored-day-tags) days, processed in the background. |
-| `POST /api/jobs/docgen/system/{systemName}/repairJiraLinks?from=…&to=…` | `200` | Repairs stable Jira remote links to already tracked DeploymentLog issue pages for issues referenced by deployments of one system started between `from` (inclusive) and `to` (exclusive), both `yyyy-MM-dd`. |
+| `POST /api/jobs/docgen/system/{systemName}/repairJiraLinks?from=…&to=…` | `200` | Repairs the stable Jira remote links of the issues referenced by deployments of one system started between `from` (inclusive) and `to` (exclusive), both `yyyy-MM-dd`. With the links target `confluence`, to the already tracked DeploymentLog issue pages; with `doc-service`, to the issue pages of the Doc Service, rewritten even if already written. |
+
+While `jeap.deploymentlog.documentation.confluence.enabled` is `false`, the Confluence jobs (`/api/jobs/docgen`,
+`…/system/{systemName}`, `…/deployment/{deploymentId}`) answer as usual but generate nothing.
 
 ## Ready-for-deploy check
 

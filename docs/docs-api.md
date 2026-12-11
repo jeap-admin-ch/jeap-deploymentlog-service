@@ -388,6 +388,46 @@ clock. If the refresh approaches the interval, raise the interval; if it
 approaches its timeout, raise `index-refresh-timeout-seconds`. Switch the refresh off with
 `jeap.deploymentlog.docs-api.index-refresh-enabled: false`; requests then compute the indexes again.
 
+## Webhook
+
+The docs API is pulled by the Doc Service. With `jeap.deploymentlog.doc-service.webhook.enabled` (see
+[Configuration](configuration.md#documentation-targets-confluence-and-the-doc-service)), the service also tells the
+Doc Service what changed, so that it does not have to wait for its next import: it `POST`s a JSON body to the
+configured webhook URL, with a client-credentials token of the configured client registration.
+
+```json
+{
+  "eventId": "6f1c7c2e-6d1d-4c4e-9a59-3c1f0c2b8e47",
+  "type": "deployment-finished",
+  "occurredAt": "2026-12-11T10:15:30.123+01:00",
+  "deployment": {
+    "externalId": "my-component-dev-192",
+    "etag": "sha256:9b1f…",
+    "day": "2026-12-11"
+  },
+  "system": "my-system",
+  "component": "my-component",
+  "environment": "DEV",
+  "jiraIssueKeys": ["JEAP-1"],
+  "currentStateChanged": true
+}
+```
+
+| Field                 | Meaning |
+|-----------------------|---------|
+| `eventId`             | Unique per call, so that a repeated delivery can be ignored. |
+| `type`                | `deployment-started`, `undeployment-started` or `deployment-finished` (the final state of either). |
+| `occurredAt`          | When the service recorded the event. |
+| `deployment.externalId` | The deployment to read, `deployments/{externalId}`. |
+| `deployment.etag`     | The entity tag of `deployments/{externalId}` after the event, without the quotes of the `ETag` header. |
+| `deployment.day`      | Its deployment day, `deployment-days/{day}` (Europe/Zurich). |
+| `system`, `component`, `environment` | The deployment's names, so that the current state and version flows of the system can be refreshed. |
+| `jiraIssueKeys`       | The normalized Jira issue keys of its changelog, for the Jira issue pages. |
+| `currentStateChanged` | Whether what is deployed changed: `true` for an undeployment and a successful deployment. |
+
+The call is made after the recording has committed and is not retried; a failure is logged as a warning and never
+fails the recording.
+
 ## Transactions
 
 Every read runs in a read-only transaction on the read replica (`@TransactionalReadReplica`) and is retried once after

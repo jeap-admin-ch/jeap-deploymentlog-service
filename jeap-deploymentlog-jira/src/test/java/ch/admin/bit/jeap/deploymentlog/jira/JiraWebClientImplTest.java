@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
@@ -75,6 +76,42 @@ class JiraWebClientImplTest {
                 .andRespond(withSuccess());
 
         jiraWebClient.upsertDeploymentLogIssuePageRemoteLink(" jeap-1234 ", "new-page");
+    }
+
+    @Test
+    void upsertsTheDocServiceLinkUnderTheSameGlobalIdAsTheConfluenceLink() {
+        // The same globalId as the Confluence link: Jira overwrites the issue's link instead of adding a second one
+        final String expectedValue = """
+                { "application": { "name": "jEAP Doc Service" },
+                  "relationship": "mentioned in",
+                  "globalId": "appId=12345&deploymentLogIssue=JEAP-1234",
+                  "object": { "url": "https://doc.example.com/site/deployments/changes/jeap/jeap-1234/",
+                              "title": "DeploymentLog Issue JEAP-1234" }
+                }""";
+        server.expect(requestTo("https://jira-test.com/rest/api/2/issue/JEAP-1234/remotelink"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(content().json(expectedValue, JsonCompareMode.STRICT))
+                .andRespond(withSuccess());
+
+        jiraWebClient.upsertDeploymentLogIssueDocServiceRemoteLink(" jeap-1234 ",
+                "https://doc.example.com/site/deployments/changes/jeap/jeap-1234/");
+
+        server.verify();
+    }
+
+    @Test
+    void mapsMissingIssueWhenUpsertingTheDocServiceLink() {
+        server.expect(requestTo("https://jira-test.com/rest/api/2/issue/CVE-2026/remotelink"))
+                .andRespond(withStatus(HttpStatus.NOT_FOUND)
+                        .body("{\"errorMessages\":[\"Issue Does Not Exist\"],\"errors\":{}}")
+                        .contentType(MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> jiraWebClient
+                .upsertDeploymentLogIssueDocServiceRemoteLink("CVE-2026", "https://doc.example.com/x/"))
+                .isInstanceOf(JiraIssueNotFoundException.class)
+                .hasMessageContaining("CVE-2026");
+        server.verify();
     }
 
     @Test

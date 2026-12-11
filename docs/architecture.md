@@ -146,6 +146,33 @@ Triggering the documentation generation is deliberately outside the transaction 
 if it fails, the failure is logged and the deployment stays recorded — the scheduled repair job picks the
 page up later.
 
+## Notifying the Doc Service
+
+With `jeap.deploymentlog.doc-service.webhook.enabled`, the service calls the Doc Service's webhook once a deployment
+start, an undeployment or a final state is recorded, so that the Doc Service reads the change from the
+[docs API](docs-api.md#webhook) at once instead of waiting for its scheduled import:
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant Svc as DeploymentService
+  participant L as DocServiceWebhookListener
+  participant DS as Doc Service
+
+  C->>Svc: PUT /api/deployment/{id} (or /state, /undeploy)
+  Note over Svc: publishes DeploymentRecordedEvent
+  Svc-->>C: 201 / 200
+  Note over L: after the commit,<br/>on its own thread
+  L->>L: read the deployment and its ETag
+  L->>DS: POST webhook (OAuth2 client credentials)
+  DS->>DS: GET /docs-api/deployments/{externalId}
+```
+
+The listener runs after the recording transaction has committed (`DeploymentRecordedEvent`, domain), on a single
+thread of its own, so the calls keep the order of the recordings and never hold up the request. The call is not
+retried: a slow, failing or unreachable Doc Service is logged as a warning and does not affect the recording, and the
+Doc Service's scheduled import catches up. A repeated `PUT` of an already recorded deployment does not call it.
+
 ## Asynchrony and locking
 
 The service uses no messaging. Documentation work is submitted to a bounded in-process dispatcher with one worker

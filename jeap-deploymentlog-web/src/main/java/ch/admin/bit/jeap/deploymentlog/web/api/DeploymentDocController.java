@@ -1,5 +1,7 @@
 package ch.admin.bit.jeap.deploymentlog.web.api;
 
+import ch.admin.bit.jeap.deploymentlog.docgen.DocServiceLinks;
+import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationTargetProperties;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentPage;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentService;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.DeploymentNotFoundException;
@@ -26,18 +28,38 @@ import jakarta.servlet.http.HttpServletResponse;
 public class DeploymentDocController {
 
     private final DeploymentService deploymentService;
+    private final DocumentationTargetProperties targets;
+    private final DocServiceLinks docServiceLinks;
 
     @Value("${jeap.deploymentlog.documentation.root-url}")
     private String documentationRootUrl;
 
-    @ApiResponses(value = {@ApiResponse(responseCode = "302", description = "Redirects to documentation")})
-    @Operation(summary = "Redirect to the deployment page")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "302", description = "Redirects to documentation"),
+            @ApiResponse(responseCode = "404", description = "Unknown deployment")})
+    @Operation(summary = "Redirect to the deployment's documentation",
+            description = "With the links target doc-service, to the deployment's details on the Doc Service's "
+                    + "deployment site, also before the Doc Service has imported it; otherwise to its Confluence page.")
     @GetMapping("/{id}")
     public void redirectToDeploymentPage(@PathVariable(name = "id") String externalId, HttpServletResponse httpServletResponse) throws DeploymentNotFoundException, DeploymentPageNotFoundException {
+        if (targets.isLinksTargetDocService()) {
+            redirectToDocService(externalId, httpServletResponse);
+            return;
+        }
         log.debug("Retrieve the deployment page for the deployment with externalId '{}'", externalId);
         final DeploymentPage deploymentPage = deploymentService.getDeploymentPage(externalId);
         log.info("Redirect for deployment with externalId {} to deployment page {}", externalId, deploymentPage.getPageId());
         httpServletResponse.setHeader(HttpHeaders.LOCATION, documentationRootUrl + deploymentPage.getPageId());
+        httpServletResponse.setStatus(HttpStatus.FOUND.value());
+    }
+
+    private void redirectToDocService(String externalId, HttpServletResponse httpServletResponse) throws DeploymentNotFoundException {
+        if (!deploymentService.isRecorded(externalId)) {
+            throw new DeploymentNotFoundException(externalId);
+        }
+        String location = docServiceLinks.deploymentDetailsUrl(externalId);
+        log.debug("Redirect for deployment with externalId {} to the Doc Service: {}", externalId, location);
+        httpServletResponse.setHeader(HttpHeaders.LOCATION, location);
         httpServletResponse.setStatus(HttpStatus.FOUND.value());
     }
 }

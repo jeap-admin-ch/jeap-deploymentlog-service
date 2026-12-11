@@ -1,5 +1,7 @@
 package ch.admin.bit.jeap.deploymentlog.docgen.service;
 
+import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationTargetProperties;
+
 import ch.admin.bit.jeap.deploymentlog.docgen.ConfluenceAdapter;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentPageCleanupCandidate;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentPageRepository;
@@ -15,6 +17,7 @@ import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionRefreshTask;
 import ch.admin.bit.jeap.deploymentlog.domain.DataRetentionResult;
 import ch.admin.bit.jeap.deploymentlog.domain.SystemEnv;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import net.javacrumbs.shedlock.core.LockAssert;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,11 +44,14 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.inOrder;
 
 @ExtendWith(MockitoExtension.class)
 class SchedulingServiceTest {
+
+    private final DocumentationTargetProperties targets = new DocumentationTargetProperties();
 
     @Mock
     private DeploymentService deploymentServiceMock;
@@ -86,7 +92,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository, props,
                 new HousekeepingConfigProperties(), dataRetentionRepository, componentPageRepository,
                 versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID outdatedDeploymentId = UUID.randomUUID();
         when(deploymentServiceMock.getMissingDeploymentPages(50, 5, 10_080))
                 .thenReturn(List.of(outdatedDeploymentId));
@@ -139,7 +145,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository, props,
                 new HousekeepingConfigProperties(), dataRetentionRepository, componentPageRepository,
                 versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         when(deploymentServiceMock.releaseLegacyPageGeneration(50, 5, 10_080))
                 .thenReturn(50, 1, 0);
         when(deploymentServiceMock.getMissingDeploymentPages(50, 5, 10_080)).thenReturn(List.of());
@@ -160,7 +166,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository, props,
                 new HousekeepingConfigProperties(), dataRetentionRepository, componentPageRepository,
                 versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         when(deploymentServiceMock.getMissingDeploymentPages(50, 5, 2_880)).thenReturn(List.of());
 
         schedulingService.generateMissingPages();
@@ -176,7 +182,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository, props,
                 new HousekeepingConfigProperties(), dataRetentionRepository, componentPageRepository,
                 versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID firstDeploymentId = UUID.randomUUID();
         UUID secondDeploymentId = UUID.randomUUID();
         when(deploymentServiceMock.getMissingDeploymentPages(anyInt(), anyLong(), anyLong()))
@@ -198,7 +204,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository, props,
                 new HousekeepingConfigProperties(), dataRetentionRepository, componentPageRepository,
                 versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         String pageId = "123";
         DeploymentPage deploymentPage = DeploymentPage.builder()
                 .id(UUID.randomUUID())
@@ -232,7 +238,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 schedulingProps, housekeepingProps, dataRetentionRepository, componentPageRepository,
                 versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID deploymentId = UUID.randomUUID();
         DataRetentionResult result = new DataRetentionResult(
                 Set.of(new SystemEnv(UUID.randomUUID(), "system", UUID.randomUUID())),
@@ -263,7 +269,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 new SchedulingConfigProperties(), housekeepingProps, dataRetentionRepository,
                 componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
 
         schedulingService.housekeeping();
 
@@ -435,7 +441,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 new SchedulingConfigProperties(), housekeepingProps, dataRetentionRepository,
                 componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID deploymentId = UUID.randomUUID();
         DeploymentPage deploymentPage = DeploymentPage.builder()
                 .id(UUID.randomUUID()).deploymentId(deploymentId).pageId("page")
@@ -464,7 +470,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 new SchedulingConfigProperties(), housekeepingProps, dataRetentionRepository,
                 componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID firstDeploymentId = UUID.randomUUID();
         UUID secondDeploymentId = UUID.randomUUID();
         DeploymentPage firstPage = deploymentPage(firstDeploymentId, "first-page");
@@ -502,7 +508,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 new SchedulingConfigProperties(), housekeepingProps, dataRetentionRepository,
                 componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID deploymentId = UUID.randomUUID();
         DeploymentPage page = deploymentPage(deploymentId, "page");
         when(dataRetentionRepository.findDeletionCandidates(any(), eq(500)))
@@ -528,7 +534,7 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 new SchedulingConfigProperties(), housekeepingProps, dataRetentionRepository,
                 componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
         UUID deploymentId = UUID.randomUUID();
         when(dataRetentionRepository.findDeletionCandidates(any(), eq(500)))
                 .thenReturn(List.of(new DataRetentionCandidate(deploymentId, "system")));
@@ -570,6 +576,83 @@ class SchedulingServiceTest {
     }
 
     @Test
+    void confluenceOff_generatesNoMissingPages() {
+        LockAssert.TestHelper.makeAllAssertsPass(true);
+        targets.getConfluence().setEnabled(false);
+        SchedulingService schedulingService = schedulingService(new HousekeepingConfigProperties());
+
+        schedulingService.generateMissingPages();
+
+        verifyNoInteractions(deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter,
+                jiraChangeViewRequestRepository);
+    }
+
+    @Test
+    void confluenceOff_housekeepingDeletesNoConfluencePagesAndKeepsDataRetention() {
+        LockAssert.TestHelper.makeAllAssertsPass(true);
+        targets.getConfluence().setEnabled(false);
+        HousekeepingConfigProperties housekeepingProps = new HousekeepingConfigProperties();
+        housekeepingProps.getDataRetention().setEnabled(true);
+        housekeepingProps.getDataRetention().setDuration(Duration.ofDays(30));
+        UUID deploymentId = UUID.randomUUID();
+        DeploymentPage page = deploymentPage(deploymentId, "page");
+        when(dataRetentionRepository.findDeletionCandidates(any(), eq(500)))
+                .thenReturn(List.of(new DataRetentionCandidate(deploymentId, "system")));
+        when(deploymentPageRepository.findDeploymentPagesByDeploymentIds(Set.of(deploymentId)))
+                .thenReturn(List.of(page));
+        when(dataRetentionRepository.deleteCandidates(eq(Set.of(deploymentId)), any()))
+                .thenReturn(new DataRetentionResult(Set.of(new SystemEnv(UUID.randomUUID(), "system", UUID.randomUUID())),
+                        Set.of(), Set.of(), Set.of(), 1, Set.of(deploymentId)));
+        DataRetentionRefreshTask pending = DataRetentionRefreshTask.from(new DataRetentionResult(
+                Set.of(new SystemEnv(UUID.randomUUID(), "system", UUID.randomUUID())),
+                Set.of(), Set.of(), Set.of(), 1, Set.of(UUID.randomUUID())));
+        when(dataRetentionRepository.findPendingRefreshTasks(50)).thenReturn(List.of(pending));
+
+        schedulingService(housekeepingProps).housekeeping();
+
+        // The deployment goes, with its tracking; its page stays in Confluence
+        verify(dataRetentionRepository).deleteCandidates(eq(Set.of(deploymentId)), any());
+        verify(deploymentPageRepository).delete(page);
+        verifyNoInteractions(confluenceAdapter, docgenAsyncServiceMock, componentPageRepository);
+        // No page to refresh: the pending refresh is discarded instead of piling up
+        verify(dataRetentionRepository).deletePendingRefreshTask(pending.id());
+        // Undeployed-component cleanup is database only and keeps running
+        verify(environmentComponentVersionStateRepository).deleteUndeployedBefore(any());
+    }
+
+    @Test
+    void confluenceOff_reportsNoPageGenerationLag() {
+        targets.getConfluence().setEnabled(false);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        SchedulingService schedulingService = new SchedulingService(
+                deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
+                new SchedulingConfigProperties(), new HousekeepingConfigProperties(), dataRetentionRepository,
+                componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository,
+                docgenLocksMock, registry, jiraChangeViewRequestRepository, targets);
+
+        schedulingService.updateMetrics();
+
+        assertThat(registry.get("deploymentlog.docgen.deploymentpages.lag").gauge().value()).isZero();
+        assertThat(registry.get("deploymentlog.docgen.jirachangeview.lag").gauge().value()).isZero();
+        verifyNoInteractions(deploymentServiceMock, jiraChangeViewRequestRepository);
+    }
+
+    @Test
+    void confluenceOn_reportsThePageGenerationLag() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        when(deploymentServiceMock.countMissingDeploymentPages(7)).thenReturn(3L);
+        SchedulingService schedulingService = new SchedulingService(
+                deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
+                new SchedulingConfigProperties(), new HousekeepingConfigProperties(), dataRetentionRepository,
+                componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository,
+                docgenLocksMock, registry, jiraChangeViewRequestRepository, targets);
+
+        schedulingService.updateMetrics();
+
+        assertThat(registry.get("deploymentlog.docgen.deploymentpages.lag").gauge().value()).isEqualTo(3.0);
+    }
+
+    @Test
     void bothManualHousekeepingEntryPointsAreShedLockProtected() throws NoSuchMethodException {
         assertThat(SchedulingService.class.getMethod("housekeeping").getAnnotation(SchedulerLock.class)).isNotNull();
         assertThat(SchedulingService.class.getMethod("outdatedPageHousekeeping")
@@ -593,6 +676,6 @@ class SchedulingServiceTest {
                 deploymentServiceMock, docgenAsyncServiceMock, confluenceAdapter, deploymentPageRepository,
                 new SchedulingConfigProperties(), housekeepingProperties, dataRetentionRepository,
                 componentPageRepository, versionDeploymentRepository, environmentComponentVersionStateRepository, docgenLocksMock, meterRegistryMock,
-                jiraChangeViewRequestRepository);
+                jiraChangeViewRequestRepository, targets);
     }
 }

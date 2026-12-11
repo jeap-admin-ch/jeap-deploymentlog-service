@@ -17,6 +17,11 @@ one instance runs them at a time.
 
 Setting a cron expression to `-` disables the corresponding job.
 
+While `jeap.deploymentlog.documentation.confluence.enabled` is `false`, the missing page generation does nothing,
+housekeeping skips the Confluence-page cleanup and the component-page reconciliation and deletes no Confluence page,
+pending retention refreshes are dropped, and both lag gauges report `0`. Data retention and the undeployed-component
+cleanup still run.
+
 ### Missing page generation
 
 The job looks for deployments whose page is missing or older than the deployment's last state change, and
@@ -193,7 +198,7 @@ The same work can be triggered on demand through the job endpoints, all requirin
 - `POST /api/jobs/housekeeping` — all enabled housekeeping steps, ahead of their schedule.
 - `POST /api/jobs/outdatedPageHousekeeping` — compatibility endpoint delegating to the same housekeeping run.
 - `POST /api/jobs/docgen/system/{systemName}/repairJiraLinks?from=…&to=…` — the Jira remote links of a date
-  range.
+  range, to the Confluence or, with the links target `doc-service`, to the Doc Service issue pages.
 - `POST /api/jobs/docgen` — everything, synchronously. Intended for test and development only; on a
   populated instance this rewrites the whole tree.
 
@@ -311,6 +316,7 @@ more than two stages, has to adjust the `productive`, `development` and `staging
 | Confluence unreachable or failing          | The request that recorded the deployment already succeeded. The generation fails, the error counter is incremented and the lag gauge rises; the repair job retries. |
 | Confluence rejects an update as a conflict | The adapter waits `retry-on-conflict-wait-duration`, re-reads the page, re-renders the content and retries — up to three update attempts per call. If the conflict persists, the retry around the whole call repeats it up to four times with exponential backoff, so at most twelve update requests are sent. |
 | Jira issue cannot be updated               | Logged as a warning; the page generation succeeds. Use `repairJiraLinks` to catch up.                       |
+| Doc Service webhook slow, failing or unreachable | Logged as a warning; the recording is not affected and the call is not retried. The Doc Service's scheduled import catches up. |
 | Jira change view cannot be generated       | The deployment pages are not affected. The refresh requests stay pending, the error counter is incremented and the Jira change view lag gauge rises; the repair job resubmits the refresh. |
 | Jira unavailable during a ready-for-deploy check | The request fails with `503` and the deployment is **not** recorded — the check is synchronous by design. |
 | Docgen lock cannot be acquired within 30 seconds (default) | Deployment-page generation is deferred to repair, while a persisted retention refresh remains pending. History refreshes retry lock timeouts up to three times with a 30-second delay. Other non-repairable jobs report failure. |

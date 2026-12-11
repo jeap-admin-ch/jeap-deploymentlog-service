@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.deploymentlog.docgen.service;
 
 import ch.admin.bit.jeap.deploymentlog.docgen.ConfluenceAdapter;
 import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGenerator;
+import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationTargetProperties;
 import ch.admin.bit.jeap.deploymentlog.docgen.JiraAdapter;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.DeploymentLetterPageDto;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.GeneratedDeploymentPageDto;
@@ -42,7 +43,8 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-@SpringBootTest(classes = {DeploymentAsyncExecutorConfiguration.class, DocgenAsyncService.class, DocgenLocks.class},
+@SpringBootTest(classes = {DeploymentAsyncExecutorConfiguration.class, DocgenAsyncService.class, DocgenLocks.class,
+        DocumentationTargetProperties.class},
         properties = "jeap.deploymentlog.documentation-generator.history-lock-retry-delay=PT0S")
 @Import(TestConfig.class)
 class DocgenAsyncServiceTest {
@@ -253,7 +255,8 @@ class DocgenAsyncServiceTest {
     void jiraChangeViewRefreshesOfTheSameProjectAreCoalescedWhileQueued() throws InterruptedException {
         DocgenTaskDispatcher smallDispatcher = new DocgenTaskDispatcher(10, 10);
         DocgenAsyncService service = new DocgenAsyncService(documentationGenerator, deploymentRepository,
-                dataRetentionRepository, new SimpleMeterRegistry(), docgenLocks, smallDispatcher, deploymentService);
+                dataRetentionRepository, new SimpleMeterRegistry(), docgenLocks, smallDispatcher, deploymentService,
+                new DocumentationTargetProperties());
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         smallDispatcher.submitBackground("blocker", () -> {
@@ -311,7 +314,8 @@ class DocgenAsyncServiceTest {
         when(lockProvider.lock(any())).thenReturn(Optional.of(simpleLockMock));
         DocgenTaskDispatcher smallDispatcher = new DocgenTaskDispatcher(1, 10);
         DocgenAsyncService service = new DocgenAsyncService(documentationGenerator, deploymentRepository,
-                dataRetentionRepository, new SimpleMeterRegistry(), docgenLocks, smallDispatcher, deploymentService);
+                dataRetentionRepository, new SimpleMeterRegistry(), docgenLocks, smallDispatcher, deploymentService,
+                new DocumentationTargetProperties());
         CountDownLatch running = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         smallDispatcher.submitBackground("blocker", () -> {

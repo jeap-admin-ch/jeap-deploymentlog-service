@@ -20,13 +20,16 @@ class JiraIssuePageGenerator {
     private final JiraIssuePageDtoFactory dtoFactory;
     private final JiraIssuePageRepository pageRepository;
     private final JiraAdapter jiraAdapter;
+    private final DocumentationTargetProperties targets;
 
     Map<String, String> generatePages(String projectPageId, String projectKey, Collection<String> issueKeys) {
         Map<String, String> generatedPageUrls = new TreeMap<>();
         for (JiraIssuePageDto issue : dtoFactory.create(issueKeys)) {
             JiraIssuePage page = generatePage(projectPageId, projectKey, issue);
             generatedPageUrls.put(issue.getIssueKey(), dtoFactory.confluencePageUrl(page.getPageId()));
-            if (!page.isRemoteLinkUpToDate()
+            // With the links target on the Doc Service, the issue's link is written by JiraRemoteLinkWriter, and the
+            // Confluence page must not overwrite it
+            if (!targets.isLinksTargetDocService() && !page.isRemoteLinkUpToDate()
                     && jiraAdapter.updateIssuePageRemoteLink(issue.getIssueKey(), page.getPageId())) {
                 page.remoteLinkWritten();
                 pageRepository.save(page);

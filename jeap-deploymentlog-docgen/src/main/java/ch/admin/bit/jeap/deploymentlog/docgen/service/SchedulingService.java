@@ -1,6 +1,7 @@
 package ch.admin.bit.jeap.deploymentlog.docgen.service;
 
 import ch.admin.bit.jeap.deploymentlog.docgen.ConfluenceAdapter;
+import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationTargetProperties;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentPage;
 import ch.admin.bit.jeap.deploymentlog.domain.DeploymentPageRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.ComponentPageCleanupCandidate;
@@ -59,6 +60,7 @@ public class SchedulingService {
     private final DocgenLocks docgenLocks;
     private final MeterRegistry meterRegistry;
     private final JiraChangeViewRequestRepository jiraChangeViewRequestRepository;
+    private final DocumentationTargetProperties targets;
     private AtomicLong deploymentPageGenerationLagCounter;
     private AtomicLong jiraChangeViewLagCounter;
 
@@ -66,6 +68,10 @@ public class SchedulingService {
     @SchedulerLock(name = "generate-missing-pages", lockAtLeastFor = "60s", lockAtMostFor = "5m")
     public void generateMissingPages() {
         LockAssert.assertLocked();
+        if (!targets.isConfluenceEnabled()) {
+            log.debug("Confluence publication is off; no missing pages to generate");
+            return;
+        }
         log.debug("Checking for missing pages that need to be generated...");
 
         int released = deploymentService.releaseLegacyPageGeneration(
@@ -137,13 +143,13 @@ public class SchedulingService {
     private void runHousekeeping() {
         LockAssert.assertLocked();
         try {
-            if (housekeepingConfig.getConfluencePages().isEnabled()) {
+            if (housekeepingConfig.getConfluencePages().isEnabled() && targets.isConfluenceEnabled()) {
                 runHousekeepingStep("deployment-page cleanup", this::confluencePageHousekeeping);
             }
             if (housekeepingConfig.getDataRetention().isEnabled()) {
                 runHousekeepingStep("data retention", this::dataRetentionHousekeeping);
             }
-            if (housekeepingConfig.getComponentPages().isEnabled()) {
+            if (housekeepingConfig.getComponentPages().isEnabled() && targets.isConfluenceEnabled()) {
                 runHousekeepingStep("component-page reconciliation", this::componentPageHousekeeping);
             }
             if (housekeepingConfig.getUndeployedComponents().isEnabled()) {
@@ -226,6 +232,15 @@ public class SchedulingService {
         try {
             List<DataRetentionRefreshTask> tasks = dataRetentionRepository.findPendingRefreshTasks(
                     PENDING_RETENTION_REFRESH_LIMIT);
+            if (!targets.isConfluenceEnabled()) {
+                // No page to refresh: the tasks would only pile up, one per retention run
+                tasks.forEach(task -> dataRetentionRepository.deletePendingRefreshTask(task.id()));
+                if (!tasks.isEmpty()) {
+                    log.info("Confluence publication is off; discarded {} pending data-retention page refresh tasks",
+                            tasks.size());
+                }
+                return;
+            }
             if (!tasks.isEmpty()) {
                 log.info("Retrying {} pending data-retention documentation refresh tasks", tasks.size());
             }
@@ -319,6 +334,10 @@ public class SchedulingService {
     }
 
     private boolean deleteConfluencePage(DeploymentPage deploymentPage) {
+        if (!targets.isConfluenceEnabled()) {
+            // The page stays in Confluence; only its tracking goes, together with the deployment
+            return true;
+        }
         try {
             if (deploymentPage.getPageId() != null && !deploymentPage.getPageId().isBlank()) {
                 confluenceAdapter.deletePage(deploymentPage.getPageId());
@@ -370,7 +389,10 @@ public class SchedulingService {
     @PostConstruct
     @Scheduled(fixedRate = 15, timeUnit = MINUTES)
     public void updateMetrics() {
-        long deploymentPageGenerationLag = deploymentService.countMissingDeploymentPages(GENERATOR_LAG_MAX_AGE_DAYS);
+        // With Confluence publication off, no page is missing: the lag would grow with every deployment and alert
+        boolean confluenceEnabled = targets.isConfluenceEnabled();
+        long deploymentPageGenerationLag = confluenceEnabled
+                ? deploymentService.countMissingDeploymentPages(GENERATOR_LAG_MAX_AGE_DAYS) : 0;
 
         if (deploymentPageGenerationLagCounter == null) {
             deploymentPageGenerationLagCounter = meterRegistry.gauge("deploymentlog.docgen.deploymentpages.lag",
@@ -380,8 +402,8 @@ public class SchedulingService {
         //noinspection ConstantConditions
         deploymentPageGenerationLagCounter.set(deploymentPageGenerationLag);
 
-        long jiraChangeViewLag = jiraChangeViewRequestRepository.countIssueKeysRequestedBefore(
-                ZonedDateTime.now().minusMinutes(configProperties.getMinAgeMinutes()));
+        long jiraChangeViewLag = confluenceEnabled ? jiraChangeViewRequestRepository.countIssueKeysRequestedBefore(
+                ZonedDateTime.now().minusMinutes(configProperties.getMinAgeMinutes())) : 0;
         if (jiraChangeViewLagCounter == null) {
             jiraChangeViewLagCounter = meterRegistry.gauge("deploymentlog.docgen.jirachangeview.lag",
                     new AtomicLong(jiraChangeViewLag));

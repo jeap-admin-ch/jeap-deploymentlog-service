@@ -2,6 +2,7 @@ package ch.admin.bit.jeap.deploymentlog.docgen.service;
 
 import ch.admin.bit.jeap.db.tx.AwsJdbcFailoverExceptionClassifier;
 import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationGenerator;
+import ch.admin.bit.jeap.deploymentlog.docgen.DocumentationTargetProperties;
 import ch.admin.bit.jeap.deploymentlog.docgen.model.GeneratedDeploymentPageDto;
 import ch.admin.bit.jeap.deploymentlog.domain.*;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
@@ -41,10 +42,13 @@ public class DocgenAsyncService {
     private final Counter errorCounter;
     private final DocgenLocks locks;
     private final DocgenTaskDispatcher dispatcher;
+    private final DocumentationTargetProperties targets;
 
     public DocgenAsyncService(DocumentationGenerator documentationGenerator, DeploymentRepository deploymentRepository,
                               DataRetentionRepository dataRetentionRepository, MeterRegistry meterRegistry,
-                              DocgenLocks locks, DocgenTaskDispatcher dispatcher, DeploymentService deploymentService) {
+                              DocgenLocks locks, DocgenTaskDispatcher dispatcher, DeploymentService deploymentService,
+                              DocumentationTargetProperties targets) {
+        this.targets = targets;
         this.documentationGenerator = documentationGenerator;
         this.deploymentRepository = deploymentRepository;
         this.deploymentService = deploymentService;
@@ -62,18 +66,27 @@ public class DocgenAsyncService {
     }
 
     public void triggerDocgenForUndeployment(String systemName, UUID deploymentId) {
+        if (confluenceDisabled()) {
+            return;
+        }
         deploymentService.resumePageGeneration(deploymentId);
         dispatcher.submitLive(deploymentTaskKey(deploymentId),
                 () -> triggerDeploymentPageGeneration(deploymentId, systemName));
     }
 
     public void triggerDocgenForDeployment(UUID deploymentId) {
+        if (confluenceDisabled()) {
+            return;
+        }
         deploymentService.resumePageGeneration(deploymentId);
         dispatcher.submitLive(deploymentTaskKey(deploymentId),
                 () -> triggerDeploymentPageGeneration(deploymentId, null));
     }
 
     public void triggerRepairDocgenForDeployment(UUID deploymentId) {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitRepair(deploymentTaskKey(deploymentId),
                 () -> triggerDeploymentPageGeneration(deploymentId, null, true));
     }
@@ -109,12 +122,18 @@ public class DocgenAsyncService {
     }
 
     public void triggerDocgenForSystem(String systemName, Integer year) {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitBackground("system:" + systemName.toLowerCase(Locale.ROOT) + ":" + year,
                 () -> runLockedForSystem(systemName,
                         () -> documentationGenerator.generateAllPagesForSystem(systemName, year)));
     }
 
     public void triggerDocumentationStructureReconciliation() {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitBackground("documentation-structure", this::reconcileDocumentationStructure);
     }
 
@@ -130,6 +149,9 @@ public class DocgenAsyncService {
     }
 
     public void triggerGenerateJiraLinksForSystem(String systemName, ZonedDateTime from, ZonedDateTime to) {
+        if (confluenceDisabled()) {
+            return;
+        }
         String taskKey = "jira-links:" + systemName.toLowerCase(Locale.ROOT) + ":" + from + ":" + to;
         dispatcher.submitBackground(taskKey, () -> runLockedForSystem(systemName, () ->
                 documentationGenerator.generateJiraLinksForSystem(systemName, from, to)));
@@ -185,6 +207,9 @@ public class DocgenAsyncService {
      * by it, so a burst of deployments referencing the same issues results in few refreshes.
      */
     public void triggerJiraChangeViewRefresh(String projectKey) {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitBackground(JIRA_CHANGE_VIEW_TASK_KEY_PREFIX + projectKey,
                 () -> refreshJiraChangeView(projectKey));
     }
@@ -217,6 +242,9 @@ public class DocgenAsyncService {
     }
 
     public void triggerMigrationForSystem(System system) {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitBackground("migration:" + system.getId(), () ->
                 runLockedForSystem(system.getName(), () -> migrateSystem(system)));
     }
@@ -231,6 +259,9 @@ public class DocgenAsyncService {
     }
 
     public void triggerMergeSystems(System system, System oldSystem) {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitBackground("merge:" + system.getId() + ":" + oldSystem.getId(), () ->
                 runLockedForSystem(system.getName(), () -> mergeSystems(system, oldSystem)));
     }
@@ -258,6 +289,9 @@ public class DocgenAsyncService {
     }
 
     public void triggerUpdateDeploymentListPages(String systemName, Collection<SystemEnv> systemEnvs) {
+        if (confluenceDisabled()) {
+            return;
+        }
         // Update deployment history page per system (docgen lock is held per system name to avoid race conditions when
         // generating confluence pages). One task per system, so that a system waiting for its lock does not hold up
         // the other systems of the same batch.
@@ -304,6 +338,9 @@ public class DocgenAsyncService {
     }
 
     public void triggerUpdatesAfterDataRetention(DataRetentionRefreshTask refreshTask) {
+        if (confluenceDisabled()) {
+            return;
+        }
         dispatcher.submitBackground("retention-refresh:" + refreshTask.id(), () ->
                 updatePagesAfterDataRetention(refreshTask));
     }
@@ -338,6 +375,17 @@ public class DocgenAsyncService {
             return;
         }
         locks.runWithSystemLock(systemNames.get(index), () -> runLockedForSystems(systemNames, index + 1, task));
+    }
+
+    /**
+     * With Confluence publication off, no trigger generates pages or writes page tracking.
+     */
+    private boolean confluenceDisabled() {
+        if (targets.isConfluenceEnabled()) {
+            return false;
+        }
+        log.debug("Confluence publication is off; skipping the page generation");
+        return true;
     }
 
     private static String deploymentTaskKey(UUID deploymentId) {

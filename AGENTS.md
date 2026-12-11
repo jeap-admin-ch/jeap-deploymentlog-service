@@ -123,6 +123,31 @@ bytes of the fixed samples in `DocsApiPayloadSamples` (e.g. a Jackson release se
 Jackson annotation) until the version and its expected shape are updated (the shape is also part of the fingerprint).
 A Jackson release that serializes the samples as before changes nothing; fill new payload fields in the samples. Web tests wait for the queue with `DocsApiTestBase.awaitDigests()`.
 
+## Doc Service target
+
+The documentation moves from Confluence to the jEAP Doc Service (`docs/configuration.md`, "Documentation targets").
+Three independent switches: `jeap.deploymentlog.documentation.confluence.enabled` (transitional,
+`DocumentationTargetProperties`; every public trigger of `DocgenAsyncService` and the Confluence parts of
+`SchedulingService` return early while it is off, data retention still runs), `jeap.deploymentlog.doc-service.webhook.enabled`
+(lasting, `DocServiceProperties`) and `jeap.deploymentlog.documentation.links-target` (transitional, `confluence` /
+`doc-service`). `DocumentationTargetsConfiguration` refuses combinations that cannot work. A new Confluence trigger
+must check `confluenceDisabled()` too.
+
+- **Webhook** (`-web`, package `web.docservice`, only with the switch on): `DeploymentService` publishes a
+  `DeploymentRecordedEvent` (started, undeployment started, finished); `DocServiceWebhookListener` handles it
+  `AFTER_COMMIT` (with `fallbackExecution`) on a single-thread executor that is deliberately not a bean (an executor
+  bean makes Spring Boot drop its application task executor), reads it on the primary (`RecordedDeploymentReader`,
+  the ETag via `DeploymentDigests.payloadWithEtag`, unquoted) and posts `DocServiceWebhookPayload`. Its field names
+  are the contract with the Doc Service's `DeploymentLogWebhookDto`. Never retried, never thrown: the Doc Service's
+  import catches up.
+- **Links** (`links-target: doc-service`): `DeploymentDocController` redirects to `DocServiceLinks.deploymentDetailsUrl`
+  (existence checked on the primary, `DeploymentService.isRecorded`); `JiraIssuePageGenerator` writes no Confluence
+  link; `JiraRemoteLinkWriter` writes the Doc Service issue link after a started deployment, under the same `globalId`
+  as the Confluence link, and stores the last written URL (`jira_issue_remote_link`, V41). `DocServiceLinks.slug` and
+  `queryValue` must match the Doc Service's slug and query encoding exactly.
+- Web tests stub the webhook with `DocServiceWebhookStub` and replace `JeapOAuth2RestClientBuilderFactory` with
+  `@TestBean` (the client is built at bean creation, before a `@BeforeEach` stubbing would run).
+
 This service is **request-driven only** — it does *not* use jEAP messaging/Kafka/inbox/outbox/error-handling. Asynchrony
 is plain Spring `@Async` + ShedLock + an in-process `DocgenLocks` mutex keyed by system name.
 

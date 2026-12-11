@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [18.3.0] - 2026-12-11
+
+### Added
+- The jEAP Doc Service as a documentation target, in three independent switches, so that an instance can move from
+  Confluence step by step (see `docs/configuration.md`, "Documentation targets"):
+  - `jeap.deploymentlog.doc-service.webhook.enabled` (default `false`): calls the Doc Service's deployment-log
+    webhook after a deployment start, an undeployment or a final state is recorded, after the commit and outside the
+    request, with an OAuth2 client registration (`…webhook.url`, `…webhook.client-registration`, `…webhook.timeout`).
+    A failing call is logged and never fails the recording.
+  - `jeap.deploymentlog.documentation.links-target` (`confluence` by default, or `doc-service`): with `doc-service`,
+    `GET /api/deployment-doc/{id}` redirects to the deployment's details page on the Doc Service
+    (`jeap.deploymentlog.doc-service.details-url-prefix`), and the Jira issue links point to the issue pages of the
+    Doc Service (`jeap.deploymentlog.doc-service.site-url`), replacing the Confluence link under the same `globalId`.
+    `repairJiraLinks` rewrites them for a date range.
+  - `jeap.deploymentlog.documentation.confluence.enabled` (default `true`): when off, no Confluence page is generated,
+    repaired or deleted and Confluence is not called; data retention still runs.
+- The application refuses to start with a combination of these settings that cannot work, naming the setting to
+  change.
+- Flyway migration V41 (`jira_issue_remote_link`): the Doc Service link last written to each Jira issue.
+
 ## [18.2.1] - 2026-12-10
 
 ### Fixed

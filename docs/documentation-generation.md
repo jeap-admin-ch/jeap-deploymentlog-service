@@ -4,6 +4,11 @@ Every recorded deployment is documented as a Confluence page. The Deployment Log
 tree below the configured root page: it creates, updates, moves and deletes those pages, so manual edits are
 overwritten. Restrict the write permission on that tree to the technical user of the service.
 
+The documentation moves to the jEAP Doc Service, which builds it from the [docs API](docs-api.md). While it does,
+`jeap.deploymentlog.documentation.confluence.enabled: false` switches everything on this page off: no page is generated,
+repaired or deleted, and Confluence is not called (see
+[Configuration](configuration.md#documentation-targets-confluence-and-the-doc-service)).
+
 ## The generated page tree
 
 ```mermaid
@@ -253,6 +258,21 @@ keys and the configured Jira URL, so the component page can be rendered while Ji
 
 Note that this is separate from the [ready-for-deploy check](rest-api.md#ready-for-deploy-check), which
 happens synchronously *before* a deployment is recorded.
+
+### Links to the Doc Service
+
+With `jeap.deploymentlog.documentation.links-target: doc-service` (see
+[Configuration](configuration.md#documentation-targets-confluence-and-the-doc-service)), the issue page generation
+writes no Confluence link any more. Instead, after a deployment is started, each of its Jira issues gets the same
+stable remote link (same `globalId`, so the Confluence link is replaced, not duplicated), pointing at the issue's page
+on the Doc Service, `<site-url>changes/<project>/<issue>/` in the Doc Service's slug form, with the application name
+"jEAP Doc Service". The URL last written to an issue is stored (`jira_issue_remote_link`), so Jira is only called
+when it changes. The writes run in the background and are deduplicated per deployment; a write that Jira did not
+accept is not stored and is retried by the next deployment naming the issue, or by `repairJiraLinks`, which with this
+target rewrites the links of its range even if they were written already.
+
+The Doc Service shows issue pages only for recently active issues, so the link of an older issue may lead to a page
+that does not exist, as links to old issues already do on Confluence.
 
 ## Renaming and merging systems
 

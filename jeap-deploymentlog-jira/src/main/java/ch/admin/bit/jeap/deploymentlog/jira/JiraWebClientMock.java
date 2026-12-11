@@ -28,6 +28,11 @@ public class JiraWebClientMock implements JiraWebClient {
     }
 
     @Override
+    public void upsertDeploymentLogIssueDocServiceRemoteLink(String jiraIssueKey, String url) {
+        log.info("MOCK upsert deployment log issue link for jira issue '{}' with url '{}'", jiraIssueKey, url);
+    }
+
+    @Override
     public JiraIssuesSearchResult searchIssuesLabels(Set<String> jiraIssueKeys) {
         log.info("MOCK searchIssuesLabels with jiraIssueKeys '{}'", jiraIssueKeys);
         Map<String, List<String>> labelsByIssueKey = jiraIssueKeys.stream()
