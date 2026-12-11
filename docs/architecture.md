@@ -171,7 +171,8 @@ sequenceDiagram
 The listener runs after the recording transaction has committed (`DeploymentRecordedEvent`, domain), on a single
 thread of its own, so the calls keep the order of the recordings and never hold up the request. The call is not
 retried: a slow, failing or unreachable Doc Service is logged as a warning and does not affect the recording, and the
-Doc Service's scheduled import catches up. A repeated `PUT` of an already recorded deployment does not call it.
+Doc Service's scheduled import catches up. A repeated `PUT` of an already recorded deployment does not call it, nor
+does a repeated final state of a finished deployment.
 
 ## Asynchrony and locking
 

@@ -161,6 +161,21 @@ class DocServiceWebhookIT extends DocsApiTestBase {
         assertThat(DOC_SERVICE.callsWithin(Duration.ofMillis(500))).isEmpty();
     }
 
+    @Test
+    void aRepeatedFinalState_callsNoWebhook() throws Exception {
+        TestDeployment deployment = TestDeployment.of(uniqueName("System"), "service", "1.0.0", "DEV",
+                ZonedDateTime.now().minusMinutes(10));
+        recordDeployment(deployment);
+        DOC_SERVICE.nextCall();
+        assertThat(objectMapper.readTree(DOC_SERVICE.nextCall().body()).get("type").asString())
+                .isEqualTo("deployment-finished");
+
+        // The pipeline retries the PUT of the final state
+        completeDeployment(deployment.externalId(), DeploymentState.SUCCESS, ZonedDateTime.now());
+
+        assertThat(DOC_SERVICE.callsWithin(Duration.ofMillis(500))).isEmpty();
+    }
+
     private JsonNode read(String path) throws Exception {
         return objectMapper.readTree(mockMvc.perform(get(path).with(authentication(tokenWithDocumentationRead())))
                 .andReturn().getResponse().getContentAsString());

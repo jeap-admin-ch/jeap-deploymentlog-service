@@ -13,7 +13,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - `jeap.deploymentlog.doc-service.webhook.enabled` (default `false`): calls the Doc Service's deployment-log
     webhook after a deployment start, an undeployment or a final state is recorded, after the commit and outside the
     request, with an OAuth2 client registration (`…webhook.url`, `…webhook.client-registration`, `…webhook.timeout`).
-    A failing call is logged and never fails the recording.
+    A failing call is logged and never fails the recording. A repeated recording or final state calls it no more.
   - `jeap.deploymentlog.documentation.links-target` (`confluence` by default, or `doc-service`): with `doc-service`,
     `GET /api/deployment-doc/{id}` redirects to the deployment's details page on the Doc Service
     (`jeap.deploymentlog.doc-service.details-url-prefix`), and the Jira issue links point to the issue pages of the

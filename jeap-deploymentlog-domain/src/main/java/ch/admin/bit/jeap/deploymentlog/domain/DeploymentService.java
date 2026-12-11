@@ -310,7 +310,10 @@ public class DeploymentService {
 
         deployment.resumePageGeneration();
         eventPublisher.publishEvent(DeploymentPayloadsChangedEvent.deployment(deployment.getId()));
-        eventPublisher.publishEvent(DeploymentRecordedEvent.finished(deployment.getId(), deployment.getState()));
+        if (firstTerminalProcessing) {
+            // A repeated state update of a finished deployment is no new event for the Doc Service
+            eventPublisher.publishEvent(DeploymentRecordedEvent.finished(deployment.getId(), deployment.getState()));
+        }
         return deployment.getId();
     }
 

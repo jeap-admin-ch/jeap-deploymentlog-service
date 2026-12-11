@@ -426,7 +426,7 @@ configured webhook URL, with a client-credentials token of the configured client
 | `currentStateChanged` | Whether what is deployed changed: `true` for an undeployment and a successful deployment. |
 
 The call is made after the recording has committed and is not retried; a failure is logged as a warning and never
-fails the recording.
+fails the recording. Each deployment gets at most one `deployment-finished`: a repeated final state calls no webhook.
 
 ## Transactions
 

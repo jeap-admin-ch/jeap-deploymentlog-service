@@ -379,6 +379,26 @@ class DeploymentServiceTest {
     }
 
     @Test
+    void repeatedTerminalStateProcessingPublishesTheFinishedEventOnlyOnce()
+            throws DeploymentNotFoundException, InvalidDeploymentStateForUpdateException {
+        Deployment deployment = getDeployment();
+        when(deploymentRepository.findByExternalIdForUpdate("externalId"))
+                .thenReturn(Optional.of(deployment));
+
+        deploymentService.updateState("externalId", DeploymentState.SUCCESS, "done",
+                ZonedDateTime.now(), Map.of());
+        deploymentService.updateState("externalId", DeploymentState.SUCCESS, "done again",
+                ZonedDateTime.now(), Map.of("late-prop", "value"));
+
+        ArgumentCaptor<DeploymentRecordedEvent> recordedCaptor = ArgumentCaptor.forClass(DeploymentRecordedEvent.class);
+        verify(eventPublisher).publishEvent(recordedCaptor.capture());
+        assertThat(recordedCaptor.getValue())
+                .isEqualTo(DeploymentRecordedEvent.finished(deployment.getId(), DeploymentState.SUCCESS));
+        // The payload still changes on the repeated update, so the docs API's tags are still recomputed
+        verify(eventPublisher, times(2)).publishEvent(any(DeploymentPayloadsChangedEvent.class));
+    }
+
+    @Test
     void updateState_cancelled_doesNotUpdateEnvironmentComponentVersionState() throws DeploymentNotFoundException, InvalidDeploymentStateForUpdateException {
         Deployment deployment = getDeployment();
         when(deploymentRepository.findByExternalIdForUpdate(anyString())).thenReturn(Optional.of(deployment));
