@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.deploymentlog.web.api;
 
+import ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.*;
 import ch.admin.bit.jeap.deploymentlog.jira.JiraUnavailableException;
 import lombok.extern.slf4j.Slf4j;
@@ -69,6 +70,16 @@ public class RestResponseExceptionHandler {
     public ResponseEntity<String> handleSystemNotFoundException(SystemNotFoundException ex) {
         log.warn(ex.getMessage());
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.NOT_FOUND);
+    }
+
+    /**
+     * A system name that matches several systems ignoring case and none exactly: the caller has to name one of them
+     * exactly, which the message lists.
+     */
+    @ExceptionHandler(AmbiguousSystemNameException.class)
+    public ResponseEntity<ProblemDetail> handleAmbiguousSystemNameException(AmbiguousSystemNameException ex) {
+        log.warn(ex.getMessage());
+        return problem(HttpStatus.CONFLICT, ex.getMessage(), "AMBIGUOUS_SYSTEM_NAME");
     }
 
     @ExceptionHandler(EnvironmentNotFoundException.class)

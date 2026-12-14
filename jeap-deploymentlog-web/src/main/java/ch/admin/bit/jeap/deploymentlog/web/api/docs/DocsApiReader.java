@@ -83,7 +83,10 @@ class DocsApiReader {
     }
 
     /**
-     * @param systemName matched by name ignoring case, then by alias
+     * @param systemName matched by its exact name, then by name ignoring case, then by alias
+     * @throws ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException if no system has exactly
+     *                                                                                      this name and several have
+     *                                                                                      it ignoring case
      */
     @TransactionalReadReplica(timeoutString = READ_TIMEOUT_SECONDS, rollbackFor = Exception.class)
     @RetryOnDatabaseFailover
@@ -92,7 +95,10 @@ class DocsApiReader {
     }
 
     /**
-     * @param systemName matched by name ignoring case, then by alias
+     * @param systemName matched by its exact name, then by name ignoring case, then by alias
+     * @throws ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException if no system has exactly
+     *                                                                                      this name and several have
+     *                                                                                      it ignoring case
      */
     @TransactionalReadReplica(timeoutString = READ_TIMEOUT_SECONDS, rollbackFor = Exception.class)
     @RetryOnDatabaseFailover

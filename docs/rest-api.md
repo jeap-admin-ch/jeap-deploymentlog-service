@@ -41,9 +41,14 @@ exposed.
 | `401`  | Missing or wrong credentials.                                                                                   |
 | `403`  | Authenticated, but the role required by the endpoint is missing.                                                |
 | `404`  | The referenced deployment, deployment page, system, system group, component or environment does not exist.       |
-| `409`  | A system group already uses the requested name (case-insensitive).                                               |
+| `409`  | A system group already uses the requested name (case-insensitive), or a system name is ambiguous (see below).     |
 | `503`  | Jira is unavailable or rejects the service's technical user during a ready-for-deploy check.                     |
 | upstream status | An error of a synchronously called upstream system (for example Confluence when creating a blog post) is passed through with its original status. |
+
+A system is found by its exact name, then by the only system with that name ignoring case, then by alias. Two systems
+whose names differ only in case are each found by their own name. A name that matches several systems ignoring case
+and none exactly is answered `409` as `application/problem+json` with the `errorCode` `AMBIGUOUS_SYSTEM_NAME` and a
+`detail` that lists the candidates; name one of them exactly.
 
 ## Deployments
 
@@ -308,7 +313,8 @@ System-group error responses follow RFC 9457 Problem Details. For example, a dup
 ```
 
 The API uses the stable error codes `INVALID_SYSTEM_GROUP_NAME`, `SYSTEM_GROUP_NAME_CONFLICT`,
-`SYSTEM_GROUP_NOT_FOUND`, and `SYSTEM_NOT_FOUND`.
+`SYSTEM_GROUP_NOT_FOUND`, and `SYSTEM_NOT_FOUND`, and `AMBIGUOUS_SYSTEM_NAME` for an ambiguous system name (see
+*Common status codes*).
 
 ## Environments
 

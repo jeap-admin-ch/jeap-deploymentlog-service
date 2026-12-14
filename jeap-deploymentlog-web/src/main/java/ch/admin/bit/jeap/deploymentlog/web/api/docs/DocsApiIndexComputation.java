@@ -58,8 +58,9 @@ class DocsApiIndexComputation {
      * current state and every version of every component with its deployments - in all, every code deployment on the
      * stages of the version flows. Loaded within one persistence context, they would all stay in memory until the
      * transaction ends. So each system is loaded on its own and the persistence context is cleared after it: the
-     * computation holds one system's entities at a time, in the same transaction and so the same snapshot. The
-     * entries are sorted by name afterwards, as the systems were before.
+     * computation holds one system's entities at a time, in the same transaction and with the same retry. As before,
+     * each query reads what is committed when it runs (read committed), so the systems are read one after the other,
+     * not as of one moment. The entries are sorted by name afterwards, as the systems were before.
      */
     public SystemIndexDto buildSystemIndex() {
         List<SystemIndexEntryDto> entries = new ArrayList<>();
