@@ -18,7 +18,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   name failed with `IncorrectResultSizeDataAccessException` - in the docs API (`500`), when recording a deployment, in
   the documentation generation and when writing Jira links. A name that matches several systems ignoring case and
   none exactly is answered `409` as a problem document, by the docs API and by `/api/**` (`errorCode`
-  `AMBIGUOUS_SYSTEM_NAME`).
+  `AMBIGUOUS_SYSTEM_NAME`), and by the MCP tools with the error code `AMBIGUOUS_SYSTEM_NAME` naming the candidates.
 
 ## [18.4.0] - 2026-12-13
 

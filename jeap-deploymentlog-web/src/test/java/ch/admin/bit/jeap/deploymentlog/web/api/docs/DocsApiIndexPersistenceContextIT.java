@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +36,7 @@ class DocsApiIndexPersistenceContextIT extends DocsApiTestBase {
         for (String system : new String[]{uniqueName("orders"), uniqueName("shipping")}) {
             for (String environment : new String[]{"DEV", "PROD"}) {
                 recordDeployment(TestDeployment.of(system, "service", "1.0.0", environment, T0)
-                        .withJiraIssueKeys(system.substring(0, 4).toUpperCase() + "-1"));
+                        .withJiraIssueKeys(system.substring(0, 4).toUpperCase(Locale.ROOT) + "-1"));
             }
         }
 

@@ -6,6 +6,7 @@ import ch.admin.bit.jeap.deploymentlog.domain.Environment;
 import ch.admin.bit.jeap.deploymentlog.domain.EnvironmentRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
 import ch.admin.bit.jeap.deploymentlog.domain.SystemService;
+import ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.SystemNotFoundException;
 import ch.admin.bit.jeap.mcp.McpToolException;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,6 +63,15 @@ class NameResolverTest {
         assertThat(names.system("jme")).isSameAs(system);
         assertError(() -> names.system("unknown"), "SYSTEM_NOT_FOUND", "'unknown'");
         assertError(() -> names.system("unknown"), "SYSTEM_NOT_FOUND", "get_systems lists the systems");
+    }
+
+    @Test
+    void ambiguousSystemName_namesTheCandidates() throws SystemNotFoundException {
+        when(systemService.retrieveSystemByName("BORDERGUARD"))
+                .thenThrow(new AmbiguousSystemNameException("BORDERGUARD", List.of("Borderguard", "borderguard")));
+
+        assertError(() -> names.system("BORDERGUARD"), "AMBIGUOUS_SYSTEM_NAME", "'BORDERGUARD'");
+        assertError(() -> names.system("BORDERGUARD"), "AMBIGUOUS_SYSTEM_NAME", "Borderguard, borderguard");
     }
 
     @Test

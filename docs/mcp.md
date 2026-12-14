@@ -170,6 +170,7 @@ for the agent to correct its call, e.g. it lists the known environments or the c
 |-------------------------|------------------------------------------------------------------------------|
 | `INVALID_PARAMETER`     | A parameter is blank, longer than 255 characters, out of range, not a timestamp or not a Jira issue key, or a required filter is missing |
 | `SYSTEM_NOT_FOUND`      | No system with this name or alias; `get_systems` lists the systems           |
+| `AMBIGUOUS_SYSTEM_NAME` | Several systems have this name ignoring case and none exactly; pass the exact name of one of them |
 | `COMPONENT_NOT_FOUND`   | No component with this name (in this system)                                 |
 | `AMBIGUOUS_COMPONENT`   | The component name exists in several systems; pass `systemName`              |
 | `ENVIRONMENT_NOT_FOUND` | No environment with this name                                                |

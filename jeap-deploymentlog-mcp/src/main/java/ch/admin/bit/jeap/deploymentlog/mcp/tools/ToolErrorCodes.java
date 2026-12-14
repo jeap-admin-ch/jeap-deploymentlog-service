@@ -11,6 +11,8 @@ public final class ToolErrorCodes {
     public static final String INVALID_PARAMETER = "INVALID_PARAMETER";
     /** No system with the given name or alias. */
     public static final String SYSTEM_NOT_FOUND = "SYSTEM_NOT_FOUND";
+    /** Several systems have the given name ignoring case and none has it exactly. */
+    public static final String AMBIGUOUS_SYSTEM_NAME = "AMBIGUOUS_SYSTEM_NAME";
     /** No component with the given name (in the given system). */
     public static final String COMPONENT_NOT_FOUND = "COMPONENT_NOT_FOUND";
     /** The component name exists in several systems and no system was given. */

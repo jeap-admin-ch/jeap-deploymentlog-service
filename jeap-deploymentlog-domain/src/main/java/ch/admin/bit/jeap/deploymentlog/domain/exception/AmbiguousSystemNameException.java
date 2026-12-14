@@ -7,8 +7,18 @@ import java.util.List;
  */
 public class AmbiguousSystemNameException extends RuntimeException {
 
+    private final List<String> candidates;
+
     public AmbiguousSystemNameException(String name, List<String> candidates) {
         super("The system name '%s' matches several systems ignoring case (%s), and none exactly"
                 .formatted(name, String.join(", ", candidates)));
+        this.candidates = List.copyOf(candidates);
+    }
+
+    /**
+     * @return the names of the systems that match ignoring case
+     */
+    public List<String> getCandidates() {
+        return candidates;
     }
 }

@@ -6,6 +6,7 @@ import ch.admin.bit.jeap.deploymentlog.domain.Environment;
 import ch.admin.bit.jeap.deploymentlog.domain.EnvironmentRepository;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
 import ch.admin.bit.jeap.deploymentlog.domain.SystemService;
+import ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.SystemNotFoundException;
 import ch.admin.bit.jeap.mcp.McpToolException;
 import lombok.RequiredArgsConstructor;
@@ -57,7 +58,8 @@ public class NameResolver {
     }
 
     /**
-     * System names are matched case-insensitively, aliases exactly (see {@link SystemService#retrieveSystemByName}).
+     * System names are matched exactly first, then case-insensitively if that is unambiguous, aliases exactly (see
+     * {@link SystemService#retrieveSystemByName}).
      */
     public System system(String name) {
         try {
@@ -65,6 +67,10 @@ public class NameResolver {
         } catch (SystemNotFoundException e) {
             throw new McpToolException(SYSTEM_NOT_FOUND, ("No system named '%s'. System names are matched "
                     + "case-insensitively, aliases exactly. get_systems lists the systems with their aliases.").formatted(name));
+        } catch (AmbiguousSystemNameException e) {
+            throw new McpToolException(AMBIGUOUS_SYSTEM_NAME, ("The system name '%s' matches several systems ignoring "
+                    + "case and none exactly: %s. Pass the exact name of one of them.")
+                    .formatted(name, listed(e.getCandidates().stream())));
         }
     }
 
