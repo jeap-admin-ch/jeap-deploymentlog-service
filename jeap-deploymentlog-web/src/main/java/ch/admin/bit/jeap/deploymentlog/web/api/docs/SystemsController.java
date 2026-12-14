@@ -48,10 +48,13 @@ public class SystemsController {
     @GetMapping("/{system}/current-state")
     @RequiresDeploymentDocumentationRead
     @Operation(summary = "Per component and environment: the deployed version, its deployment and the drift marking",
-            description = "The system is matched by name ignoring case, then by alias.")
+            description = "The system is matched by its exact name, then by name ignoring case, then by alias.")
     @ApiResponse(responseCode = "200", description = "The current state",
             content = @Content(schema = @Schema(implementation = CurrentStateDto.class)))
     @ApiResponse(responseCode = "404", description = "No system of that name or alias",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "No system of exactly that name, and several of it ignoring case",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<byte[]> getCurrentState(@PathVariable("system") String systemName, WebRequest request)
@@ -63,10 +66,14 @@ public class SystemsController {
     @RequiresDeploymentDocumentationRead
     @Operation(summary = "Every version of every component of the system, with latency, Jira issues and its "
                          + "deployments",
-            description = "The system is matched by name ignoring case, then by alias. No display limit applies.")
+            description = "The system is matched by its exact name, then by name ignoring case, then by alias. No "
+                          + "display limit applies.")
     @ApiResponse(responseCode = "200", description = "The version flows",
             content = @Content(schema = @Schema(implementation = VersionFlowsDto.class)))
     @ApiResponse(responseCode = "404", description = "No system of that name or alias",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "No system of exactly that name, and several of it ignoring case",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<byte[]> getVersionFlows(@PathVariable("system") String systemName, WebRequest request)

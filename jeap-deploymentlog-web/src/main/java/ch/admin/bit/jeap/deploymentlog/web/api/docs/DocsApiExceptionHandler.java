@@ -1,5 +1,6 @@
 package ch.admin.bit.jeap.deploymentlog.web.api.docs;
 
+import ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.DeploymentNotFoundException;
 import ch.admin.bit.jeap.deploymentlog.domain.exception.SystemNotFoundException;
 import org.springframework.core.Ordered;
@@ -22,6 +23,15 @@ class DocsApiExceptionHandler {
             DeploymentDayNotFoundException.class, JiraProjectNotFoundException.class})
     ProblemDetail handleNotFound(Exception ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    /**
+     * A system name that differs from several systems' names in case only, and from none exactly: which one is meant
+     * is for the caller to decide, by the exact name the systems index lists.
+     */
+    @ExceptionHandler(AmbiguousSystemNameException.class)
+    ProblemDetail handleAmbiguousSystemName(AmbiguousSystemNameException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

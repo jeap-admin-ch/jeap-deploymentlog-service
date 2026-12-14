@@ -39,7 +39,6 @@ import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.JiraProjectIssuesDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.ResourceRefDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.SystemIndexDto.ComponentRefDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.SystemIndexDto.SystemIndexEntryDto;
-import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.SystemIndexDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.VersionFlowsDto.ComponentFlowsDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.VersionFlowsDto.FlowDeploymentDto;
 import ch.admin.bit.jeap.deploymentlog.web.api.docs.model.VersionFlowsDto.VersionFlowDto;
@@ -82,25 +81,22 @@ class DocsApiDtoFactory {
     private final DocsApiEtagSupport etagSupport;
 
     /**
-     * The index builds both resources of every system with the same code as the resources themselves, so the tags it
-     * lists are byte-identical to theirs.
+     * The entry of one system in the index. The index builds both resources of every system with the same code as the
+     * resources themselves, so the tags it lists are byte-identical to theirs.
      */
-    SystemIndexDto systemIndex(List<System> systems) {
-        return new SystemIndexDto(systems.stream()
-                .sorted(Comparator.comparing(System::getName))
-                .map(system -> new SystemIndexEntryDto(
-                        system.getName(),
-                        system.getSystemGroup() == null ? null : system.getSystemGroup().getName(),
-                        system.getAliases().stream().map(SystemAlias::getName).sorted().toList(),
-                        system.getComponents().stream()
-                                .sorted(Comparator.comparing(Component::getName))
-                                .map(component -> new ComponentRefDto(component.getName(), component.isActive()))
-                                .toList(),
-                        new ResourceRefDto(etagSupport.entityTagOf(currentState(system)),
-                                DocsApiPaths.currentStatePath(system.getName())),
-                        new ResourceRefDto(etagSupport.entityTagOf(versionFlows(system)),
-                                DocsApiPaths.versionFlowsPath(system.getName()))))
-                .toList());
+    SystemIndexEntryDto systemIndexEntry(System system) {
+        return new SystemIndexEntryDto(
+                system.getName(),
+                system.getSystemGroup() == null ? null : system.getSystemGroup().getName(),
+                system.getAliases().stream().map(SystemAlias::getName).sorted().toList(),
+                system.getComponents().stream()
+                        .sorted(Comparator.comparing(Component::getName))
+                        .map(component -> new ComponentRefDto(component.getName(), component.isActive()))
+                        .toList(),
+                new ResourceRefDto(etagSupport.entityTagOf(currentState(system)),
+                        DocsApiPaths.currentStatePath(system.getName())),
+                new ResourceRefDto(etagSupport.entityTagOf(versionFlows(system)),
+                        DocsApiPaths.versionFlowsPath(system.getName())));
     }
 
     CurrentStateDto currentState(System system) {

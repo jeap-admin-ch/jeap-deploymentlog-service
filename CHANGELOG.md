@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [18.4.1] - 2026-12-14
+
+### Fixed
+- The docs API's systems and Jira projects indexes no longer hold every deployment in memory while they are computed.
+  The background refresh, and a request computing an index itself, now compute one system and one Jira project at a
+  time and clear the JPA persistence context after each, in the same read transaction. Before, the whole deployment
+  history stayed in memory until the end of each refresh, a memory and CPU peak every few minutes on a large
+  instance. The indexes are byte-identical to before.
+- Two systems whose names differ only in case are each found by their own name: a system is looked up by its exact
+  name first, then by the only system with that name ignoring case, then by alias. Before, every lookup of either
+  name failed with `IncorrectResultSizeDataAccessException` - in the docs API (`500`), when recording a deployment, in
+  the documentation generation and when writing Jira links. A name that matches several systems ignoring case and
+  none exactly is answered `409` by the docs API.
+
 ## [18.4.0] - 2026-12-13
 
 ### Dependencies

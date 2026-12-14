@@ -57,8 +57,8 @@ Rules that hold for every resource:
   `jeap.deploymentlog.documentation-generator.config.remedy-change-link-root-url`; the ID is delivered either way.
 - **Absent values** are `null`, empty lists are `[]`.
 - **Errors** are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem documents
-  (`application/problem+json`): `404` for an unknown system, day, deployment or Jira project, `400` for a parameter
-  that is not a valid date.
+  (`application/problem+json`): `404` for an unknown system, day, deployment or Jira project, `409` for a system name
+  that is ambiguous ignoring case, `400` for a parameter that is not a valid date.
 
 ### `GET /docs-api/environments`
 
@@ -103,7 +103,9 @@ index lists it after the next refresh.
 
 ### `GET /docs-api/systems/{system}/current-state`
 
-`{system}` is matched by name ignoring case, then by alias; the payload names the system by its name.
+`{system}` is matched by its exact name, then by name ignoring case, then by alias; the payload names the system by
+its name. Two systems whose names differ only in case are each found by their own name; a name that matches several
+of them ignoring case and none exactly is answered `409`.
 
 ```json
 {
@@ -384,7 +386,10 @@ Watch the duration of the refresh (`deploymentlog.docs-api.index-refresh`, tagge
 (`deploymentlog.docs-api.index-refresh.error`). A refresh recomputes both indexes whether or not anything changed:
 it reads every system's current state and version flows and every deployment naming a Jira issue, so its cost grows
 with the data. A shorter interval lets the indexes follow a write sooner at that cost, every interval, around the
-clock. If the refresh approaches the interval, raise the interval; if it
+clock. The interval counts from the end of a refresh, so one starts every interval plus the time the last one took.
+Its memory, on the other hand, does not grow with the data: it computes one system and one Jira project at a time and
+clears the JPA persistence context after each, so it holds the entities of the largest one only, not every deployment.
+If the refresh approaches the interval, raise the interval; if it
 approaches its timeout, raise `index-refresh-timeout-seconds`. Switch the refresh off with
 `jeap.deploymentlog.docs-api.index-refresh-enabled: false`; requests then compute the indexes again.
 

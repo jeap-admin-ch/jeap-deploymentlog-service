@@ -3,6 +3,7 @@ package ch.admin.bit.jeap.deploymentlog.persistence;
 import ch.admin.bit.jeap.deploymentlog.domain.System;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.repository.CrudRepository;
 import org.springframework.stereotype.Repository;
 
@@ -13,7 +14,9 @@ import java.util.UUID;
 @Repository
 interface JpaSystemRepository extends CrudRepository<System, UUID> {
 
-    Optional<System> findByNameIgnoreCase(String name);
+    Optional<System> findByName(String name);
+
+    List<System> findAllByNameIgnoreCase(String name);
 
     @Query("select system.id from System system")
     List<UUID> getAllSystemIds();
@@ -25,4 +28,8 @@ interface JpaSystemRepository extends CrudRepository<System, UUID> {
     @EntityGraph(attributePaths = "aliases")
     @Query("select system from System system")
     List<System> findAllWithAliases();
+
+    @EntityGraph(attributePaths = "aliases")
+    @Query("select system from System system where system.id = :id")
+    Optional<System> findWithAliasesById(@Param("id") UUID id);
 }

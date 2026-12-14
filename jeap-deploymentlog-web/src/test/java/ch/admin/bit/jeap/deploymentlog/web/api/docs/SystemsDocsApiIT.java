@@ -1,11 +1,15 @@
 package ch.admin.bit.jeap.deploymentlog.web.api.docs;
 
+import ch.admin.bit.jeap.deploymentlog.domain.System;
+import ch.admin.bit.jeap.deploymentlog.domain.SystemRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -18,6 +22,9 @@ class SystemsDocsApiIT extends DocsApiTestBase {
 
     private static final ZonedDateTime T0 = ZonedDateTime.of(2026, 10, 20, 10, 0, 0, 0, ZoneId.of("UTC"));
     private static final int CONFLUENCE_COMPONENT_FLOW_MAX_SHOW = 50;
+
+    @Autowired
+    private SystemRepository systemRepository;
 
     @Test
     void currentState_deliversTheDeployedVersionPerEnvironmentWithItsDeploymentAndDrift() throws Exception {
@@ -135,6 +142,38 @@ class SystemsDocsApiIT extends DocsApiTestBase {
 
         assertThat(read("/docs-api/systems/" + system.toLowerCase() + "/current-state").get("system").asString())
                 .isEqualTo(system);
+    }
+
+    @Test
+    void systemsWhoseNamesDifferOnlyInCase_areEachFoundByTheirOwnName() throws Exception {
+        String lower = uniqueName("orders");
+        String capitalized = "O" + lower.substring(1);
+        recordDeployment(TestDeployment.of(lower, "service", "1.0.0", "DEV", T0));
+        // Recording cannot create the second one, it finds the first: such pairs come from older data
+        systemRepository.save(new System(capitalized));
+
+        for (String resource : new String[]{"current-state", "version-flows"}) {
+            assertThat(read("/docs-api/systems/" + lower + "/" + resource).get("system").asString()).isEqualTo(lower);
+            assertThat(read("/docs-api/systems/" + capitalized + "/" + resource).get("system").asString())
+                    .isEqualTo(capitalized);
+        }
+        assertThat(systemIndexEntry(lower)).isNotNull();
+        assertThat(systemIndexEntry(capitalized)).isNotNull();
+    }
+
+    @Test
+    void aSystemNameMatchingSeveralIgnoringCaseAndNoneExactly_isAConflictAsProblemDocument() throws Exception {
+        String lower = uniqueName("shipping");
+        systemRepository.save(new System(lower));
+        systemRepository.save(new System("S" + lower.substring(1)));
+
+        for (String resource : new String[]{"current-state", "version-flows"}) {
+            mockMvc.perform(get("/docs-api/systems/" + lower.toUpperCase(Locale.ROOT) + "/" + resource)
+                            .with(authentication(tokenWithDocumentationRead())))
+                    .andExpect(status().isConflict())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(409));
+        }
     }
 
     @Test

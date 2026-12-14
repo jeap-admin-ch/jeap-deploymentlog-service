@@ -9,6 +9,11 @@ import java.util.UUID;
  */
 public interface SystemRepository {
 
+    /**
+     * The system of exactly this name, otherwise the only one with this name ignoring case.
+     *
+     * @throws ch.admin.bit.jeap.deploymentlog.domain.exception.AmbiguousSystemNameException if no system has exactly this name and several have it ignoring case
+     */
     Optional<System> findByNameIgnoreCase(String name);
 
     Optional<System> findById(UUID systemId);
@@ -27,6 +32,11 @@ public interface SystemRepository {
     List<System> findAllWithAliases();
 
     List<UUID> getAllSystemIds();
+
+    /**
+     * One system, with its aliases initialized.
+     */
+    Optional<System> findByIdWithAliases(UUID systemId);
 
     void delete(System system);
 }

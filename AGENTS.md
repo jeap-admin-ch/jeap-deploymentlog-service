@@ -115,7 +115,9 @@ serialized by a `JsonMapper` of their own (`DocsApiEtagSupport`), not the applic
 tag included; only the day index uses the stored day tags. The systems and Jira projects indexes are computed in the background by one instance
 at a time (`DocsApiIndexes`, ShedLock `docsApiIndexes`, `DocsApiIndexComputation`) and served from
 `docs_index_snapshot`; a missing, too old or foreign stored index (its fingerprint) is computed per request and cached
-per instance (`DocsApiIndexCache`). The web tests switch the refresh off (`index-refresh-enabled: false`,
+per instance (`DocsApiIndexCache`). They compute one system and one Jira project at a time and clear the persistence
+context after each (`DocsApiIndexPersistenceContextIT`): computed in one persistence context, an index holds every code
+deployment in memory until the transaction ends. The web tests switch the refresh off (`index-refresh-enabled: false`,
 `index-cache-ttl: PT0S`), so the indexes follow a write at once; `DocsApiIndexRefreshIT` tests the refresh. Increase
 `DeploymentDigests.PAYLOAD_VERSION` with every change to the deployment payload, so that the stored digests are
 recomputed after the start; `DocsApiPayloadShapeTest` fails on a change of the payload's records, enums or of the serialized
