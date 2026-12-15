@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [18.4.3] - 2026-12-15
+
+### Fixed
+- The docs API's version flows of a system load each component's code deployments with their changelog, its Jira
+  issue keys and their final deployment environments in one query. Before, these were loaded lazily, three queries per
+  deployment, so the version flows of a system with tens of thousands of deployments took more than a hundred
+  thousand queries: the request could outlast the Doc Service's read timeout, which left its full import partial, and
+  every index refresh, which builds every system's version flows, paid the same. The answer is unchanged.
+
 ## [18.4.2] - 2026-12-15
 
 ### Fixed

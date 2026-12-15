@@ -8,7 +8,8 @@ public interface VersionDeploymentRepository {
 
     /**
      * Every version of the component with its code deployments on the relevant stages, latest version first - the
-     * version flows without the display limit of {@link #findLatestVersions(UUID, int)}.
+     * version flows without the display limit of {@link #findLatestVersions(UUID, int)}. The deployments come with
+     * their changelog, its Jira issue keys and their final deployment environments, all loaded in one query.
      */
     List<List<Deployment>> findAllVersions(UUID componentId);
     boolean existsForComponent(UUID componentId);

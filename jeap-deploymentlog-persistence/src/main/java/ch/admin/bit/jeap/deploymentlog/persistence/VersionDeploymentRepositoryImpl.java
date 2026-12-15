@@ -68,10 +68,16 @@ public class VersionDeploymentRepositoryImpl implements VersionDeploymentReposit
         if (!stagingProperties.isEnabled()) {
             return List.of();
         }
+        // Fetches what the version flows show of each deployment with it - the changelog with its Jira issue keys and
+        // the final deployment environments - so that they are not loaded one deployment at a time. Both collections
+        // are sets, so they can be fetched together; the rows they multiply are few per deployment.
         List<Deployment> deployments = entityManager.createQuery("""
                 select d from Deployment d
                 join fetch d.componentVersion cv
                 join fetch d.environment
+                left join fetch d.changelog changelog
+                left join fetch changelog.jiraIssueKeys
+                left join fetch d.finalDeploymentEnvironments
                 where cv.component.id = :componentId
                 and d.environment.name in :stages
                 and ch.admin.bit.jeap.deploymentlog.domain.DeploymentType.CODE member of d.deploymentTypes

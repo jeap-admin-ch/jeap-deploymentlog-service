@@ -17,6 +17,9 @@ spring:
     database: h2
     database-platform: org.hibernate.dialect.H2Dialect
     show-sql: true
+    properties:
+      # Counts the statements of the calling thread for the tests that bound them (DocsApiVersionFlowsQueriesIT)
+      hibernate.session_factory.statement_inspector: ch.admin.bit.jeap.deploymentlog.web.api.docs.StatementCounter
 
 jeap:
   security:

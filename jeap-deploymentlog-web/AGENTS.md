@@ -27,6 +27,10 @@ and the mechanics are in [Docs API](../docs/docs-api.md); read it before changin
   `docsApiIndexes`) and served from `docs_index_snapshot`. `DocsApiIndexComputation` must compute one system and one
   Jira project at a time and clear the persistence context after each (`DocsApiIndexPersistenceContextIT`,
   `DocsApiIndexComputationTest`). In one persistence context, an index holds every code deployment in memory.
+- **Version flows:** they list every code deployment of a system. Fetch whatever they show of a deployment in the
+  query of `VersionDeploymentRepository.findAllVersions`, never lazily per deployment: one query per deployment makes
+  a large system's request outlast its client (`DocsApiVersionFlowsQueriesIT` counts the statements with
+  `StatementCounter`). The index refresh builds every system's version flows too.
 - **Background executors:** the digest and index jobs run on executors their beans own, closed in `@PreDestroy`
   before the data source. `close()` waits only for the termination timeout (30 s), then interrupts and returns. So a
   job must also stop by itself: set a `stopping` flag in `@PreDestroy` first, and check it between batches, systems
