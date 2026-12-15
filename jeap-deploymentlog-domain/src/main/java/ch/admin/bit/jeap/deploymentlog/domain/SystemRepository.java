@@ -16,6 +16,12 @@ public interface SystemRepository {
      */
     Optional<System> findByNameIgnoreCase(String name);
 
+    /**
+     * Whether any system has this name ignoring case: for checks whether a name is taken, which, unlike
+     * {@link #findByNameIgnoreCase}, do not resolve the name to one system.
+     */
+    boolean existsByNameIgnoreCase(String name);
+
     Optional<System> findById(UUID systemId);
 
     System getById(UUID systemId);

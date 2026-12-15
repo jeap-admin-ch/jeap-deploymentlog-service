@@ -19,12 +19,16 @@ import java.util.List;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 
 /**
  * Computes the systems and Jira projects indexes: for {@link DocsApiIndexes}' background refresh on the read replica
  * with a timeout of its own ({@code index-refresh-timeout-seconds}), as no request waits for it, and for the requests
  * computing them in their own read transaction ({@link DocsApiReader}).
+ * <p>
+ * The background refresh can be stopped between two systems or Jira projects ({@link RefreshStopped}), so that it
+ * ends while the data source is still open when the instance shuts down.
  */
 @Component
 @RequiredArgsConstructor
@@ -38,16 +42,23 @@ class DocsApiIndexComputation {
     private final DocsApiEtagSupport etagSupport;
     private final EntityManager entityManager;
 
+    /**
+     * @param stopRequested asked before each system; once true, the computation ends with {@link RefreshStopped} and
+     *                      its transaction rolls back
+     */
     @TransactionalReadReplica(timeoutString = REFRESH_TIMEOUT_SECONDS)
     @RetryOnDatabaseFailover
-    public SystemIndexDto systemIndex() {
-        return buildSystemIndex();
+    public SystemIndexDto systemIndex(BooleanSupplier stopRequested) {
+        return buildSystemIndex(stopRequested);
     }
 
+    /**
+     * @param stopRequested asked before each Jira project, as for {@link #systemIndex(BooleanSupplier)}
+     */
     @TransactionalReadReplica(timeoutString = REFRESH_TIMEOUT_SECONDS)
     @RetryOnDatabaseFailover
-    public JiraProjectIndexDto jiraProjectIndex() {
-        return buildJiraProjectIndex();
+    public JiraProjectIndexDto jiraProjectIndex(BooleanSupplier stopRequested) {
+        return buildJiraProjectIndex(stopRequested);
     }
 
     /**
@@ -63,8 +74,13 @@ class DocsApiIndexComputation {
      * not as of one moment. The entries are sorted by name afterwards, as the systems were before.
      */
     public SystemIndexDto buildSystemIndex() {
+        return buildSystemIndex(() -> false);
+    }
+
+    private SystemIndexDto buildSystemIndex(BooleanSupplier stopRequested) {
         List<SystemIndexEntryDto> entries = new ArrayList<>();
         for (UUID systemId : systemRepository.getAllSystemIds()) {
+            stopIfRequested(stopRequested);
             systemRepository.findByIdWithAliases(systemId)
                     .ifPresent(system -> entries.add(dtoFactory.systemIndexEntry(system)));
             // Read-only: nothing to flush, only to forget
@@ -82,8 +98,13 @@ class DocsApiIndexComputation {
      * context is cleared after each project, as after each system in {@link #buildSystemIndex()}.
      */
     public JiraProjectIndexDto buildJiraProjectIndex() {
+        return buildJiraProjectIndex(() -> false);
+    }
+
+    private JiraProjectIndexDto buildJiraProjectIndex(BooleanSupplier stopRequested) {
         List<JiraProjectIndexDto.JiraProjectEntryDto> entries = new ArrayList<>();
         for (String projectKey : distinctProjectKeys()) {
+            stopIfRequested(stopRequested);
             entries.add(jiraProjectIndexEntry(projectKey));
             entityManager.clear();
         }
@@ -102,11 +123,27 @@ class DocsApiIndexComputation {
         return projectKeys;
     }
 
+    private static void stopIfRequested(BooleanSupplier stopRequested) {
+        if (stopRequested.getAsBoolean()) {
+            throw new RefreshStopped();
+        }
+    }
+
     private JiraProjectIndexDto.JiraProjectEntryDto jiraProjectIndexEntry(String projectKey) {
         JiraProjectIssuesDto project = dtoFactory.jiraProjects(
                         deploymentRepository.findAllDeploymentsWithJiraIssuesOfProject(projectKey), projectKey::equals)
                 .get(projectKey);
         return new JiraProjectIndexDto.JiraProjectEntryDto(projectKey, project.issues().size(),
                 etagSupport.entityTagOf(project), DocsApiPaths.jiraProjectIssuesPath(projectKey));
+    }
+
+    /**
+     * A background refresh stopped before it was done, because the instance shuts down: not a failure. Not retried by
+     * {@link RetryOnDatabaseFailover}, which retries only database failovers.
+     */
+    static final class RefreshStopped extends RuntimeException {
+        RefreshStopped() {
+            super("The docs API index refresh was stopped", null, false, false);
+        }
     }
 }

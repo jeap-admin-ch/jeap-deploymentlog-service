@@ -18,6 +18,8 @@ interface JpaSystemRepository extends CrudRepository<System, UUID> {
 
     List<System> findAllByNameIgnoreCase(String name);
 
+    boolean existsByNameIgnoreCase(String name);
+
     @Query("select system.id from System system")
     List<UUID> getAllSystemIds();
 

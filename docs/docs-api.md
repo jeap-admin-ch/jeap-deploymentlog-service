@@ -386,11 +386,16 @@ Watch the duration of the refresh (`deploymentlog.docs-api.index-refresh`, tagge
 (`deploymentlog.docs-api.index-refresh.error`). A refresh recomputes both indexes whether or not anything changed:
 it reads every system's current state and version flows and every deployment naming a Jira issue, so its cost grows
 with the data. A shorter interval lets the indexes follow a write sooner at that cost, every interval, around the
-clock. The interval counts from the end of a refresh, so one starts every interval plus the time the last one took.
+clock. The schedule only hands a refresh to its own thread, so one starts every interval; a refresh still running at the
+next tick skips it, and the next one starts at the first tick after it ended.
 Its memory, on the other hand, does not grow with the data: it computes one system and one Jira project at a time and
 clears the JPA persistence context after each, so it holds the entities of the largest one only, not every deployment.
 If the refresh approaches the interval, raise the interval; if it
-approaches its timeout, raise `index-refresh-timeout-seconds`. Switch the refresh off with
+approaches its timeout, raise `index-refresh-timeout-seconds`.
+
+When an instance shuts down, a running refresh stops before its next system or Jira project, logged at `INFO`: its
+transaction rolls back and it releases the lock while the data source is still open, and the stored indexes stay as
+they are. Another instance, or the new one, refreshes them at its next interval. Switch the refresh off with
 `jeap.deploymentlog.docs-api.index-refresh-enabled: false`; requests then compute the indexes again.
 
 ## Webhook

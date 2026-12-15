@@ -27,8 +27,11 @@ and the mechanics are in [Docs API](../docs/docs-api.md); read it before changin
   `docsApiIndexes`) and served from `docs_index_snapshot`. `DocsApiIndexComputation` must compute one system and one
   Jira project at a time and clear the persistence context after each (`DocsApiIndexPersistenceContextIT`,
   `DocsApiIndexComputationTest`). In one persistence context, an index holds every code deployment in memory.
-- **Background executors:** the digest and index jobs run on executors their beans own and close before the data
-  source. Keep it that way for a new job.
+- **Background executors:** the digest and index jobs run on executors their beans own, closed in `@PreDestroy`
+  before the data source. `close()` waits only for the termination timeout (30 s), then interrupts and returns. So a
+  job must also stop by itself: set a `stopping` flag in `@PreDestroy` first, and check it between batches, systems
+  or projects (`DeploymentDigestProcessor`, `DocsApiIndexes`; `DocsApiIndexesTest`). A job still running when the
+  data source closes fails, and leaves its ShedLock lock held until `lockAtMostFor`.
 
 ## Doc Service webhook
 

@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import java.util.Locale;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -39,5 +40,27 @@ class AmbiguousSystemNameIT extends DocsApiTestBase {
             mockMvc.perform(get("/api/system/{systemName}", name).header(HttpHeaders.AUTHORIZATION, BASIC_WRITE))
                     .andExpect(status().isOk());
         }
+    }
+
+    /**
+     * A name taken by several systems ignoring case is taken: as an alias or a new name it is refused as before, not
+     * answered as an ambiguous lookup, since there is no system the caller could name instead.
+     */
+    @Test
+    void anAliasOrNewName_takenBySeveralSystemsIgnoringCase_isRefusedAsTaken() throws Exception {
+        String lower = uniqueName("billing");
+        String capitalized = "B" + lower.substring(1);
+        String other = uniqueName("payments");
+        systemRepository.save(new System(lower));
+        systemRepository.save(new System(capitalized));
+        systemRepository.save(new System(other));
+        String upper = lower.toUpperCase(Locale.ROOT);
+
+        mockMvc.perform(post("/api/system/{systemName}/alias/{aliasName}", other, upper)
+                        .header(HttpHeaders.AUTHORIZATION, BASIC_WRITE))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/system/{oldSystemName}/migrate-to/{newSystemName}", other, upper)
+                        .header(HttpHeaders.AUTHORIZATION, BASIC_WRITE))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -205,7 +205,7 @@ public class SystemService {
     public void createAlias(String systemName, String alias) throws SystemNotFoundException, AliasNameAlreadyDefinedException, SystemNameAlreadyDefinedException {
         System system = retrieveSystemByName(systemName);
 
-        if (systemRepository.findByNameIgnoreCase(alias).isPresent()) {
+        if (systemRepository.existsByNameIgnoreCase(alias)) {
             throw SystemNameAlreadyDefinedException.systemNameAlreadyDefined(alias);
         }
 
@@ -220,7 +220,7 @@ public class SystemService {
     public System updateSystemName(String oldSystemName, String newSystemName) throws SystemNotFoundException, AliasNameAlreadyDefinedException, SystemNameAlreadyDefinedException {
         System system = retrieveSystemByName(oldSystemName);
 
-        if (systemRepository.findByNameIgnoreCase(newSystemName).isPresent()) {
+        if (systemRepository.existsByNameIgnoreCase(newSystemName)) {
             throw SystemNameAlreadyDefinedException.systemNameAlreadyDefined(newSystemName);
         }
 

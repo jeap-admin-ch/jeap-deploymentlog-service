@@ -38,6 +38,11 @@ import java.util.function.Supplier;
  * (before the first refresh), older than {@code index-max-age} (the refresh failed or stopped), or computed by an
  * instance with another payload, index shape or configuration (a rolling upgrade): it is then not what this instance
  * would deliver.
+ * <p>
+ * When the instance shuts down, a running refresh stops before its next system or Jira project, so that its
+ * transaction and its lock end while the data source is still open. A refresh on prod takes far longer than the
+ * executor waits on close; stopped after that wait, it would fail against a closed data source and leave the lock
+ * held for {@code lockAtMostFor}, so that no instance refreshed the indexes until then.
  */
 @Component
 @Slf4j
@@ -70,6 +75,7 @@ class DocsApiIndexes {
     private final Duration lockAtMostFor;
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final SimpleAsyncTaskExecutor executor;
+    private volatile boolean stopping;
 
     @SuppressWarnings("java:S107")
     DocsApiIndexes(DocsApiIndexComputation computation, DocsApiReader reader, DocsApiIndexCache indexCache,
@@ -119,10 +125,12 @@ class DocsApiIndexes {
     }
 
     /**
-     * Starts no refresh anymore, and waits a while for the running one, before the data source closes.
+     * Starts no refresh anymore, stops the running one before its next system or Jira project, and waits for it to
+     * end, before the data source closes.
      */
     @PreDestroy
     void stop() {
+        stopping = true;
         executor.close();
     }
 
@@ -169,7 +177,7 @@ class DocsApiIndexes {
     @Scheduled(fixedDelayString = "${jeap.deploymentlog.docs-api.index-refresh-interval:PT5M}",
             initialDelayString = "${jeap.deploymentlog.docs-api.index-refresh-initial-delay:PT10S}")
     public void refreshScheduled() {
-        if (!refreshEnabled || !refreshing.compareAndSet(false, true)) {
+        if (!refreshEnabled || stopping || !refreshing.compareAndSet(false, true)) {
             return;
         }
         // Not on the scheduler's thread, which the documentation generation jobs share
@@ -203,6 +211,10 @@ class DocsApiIndexes {
         } catch (VirtualMachineError e) {
             throw e;
         } catch (Throwable e) {
+            if (stopping) {
+                log.info("Refreshing the docs API indexes ended with the shutdown of the instance: {}", e.toString());
+                return true;
+            }
             errors.increment();
             log.error("Refreshing the docs API indexes failed; requests compute them once the stored ones are older "
                       + "than {}", maxAge, e);
@@ -212,8 +224,10 @@ class DocsApiIndexes {
 
     private Void refreshAll() {
         String currentFingerprint = fingerprint();
-        refresh(SYSTEM_INDEX, computation::systemIndex, currentFingerprint);
-        refresh(JIRA_PROJECT_INDEX, computation::jiraProjectIndex, currentFingerprint);
+        refresh(SYSTEM_INDEX, () -> computation.systemIndex(() -> stopping), currentFingerprint);
+        if (!stopping) {
+            refresh(JIRA_PROJECT_INDEX, () -> computation.jiraProjectIndex(() -> stopping), currentFingerprint);
+        }
         return null;
     }
 
@@ -230,7 +244,15 @@ class DocsApiIndexes {
                     .description("Duration of a background computation of a docs API index")
                     .tag("index", index)
                     .register(meterRegistry));
+        } catch (DocsApiIndexComputation.RefreshStopped _) {
+            log.info("Stopped refreshing the docs API index {}: the instance shuts down", index);
         } catch (RuntimeException e) {
+            if (stopping) {
+                // E.g. a single system took longer than the executor waits on close, and the data source closed
+                log.info("Refreshing the docs API index {} ended with the shutdown of the instance: {}", index,
+                        e.toString());
+                return;
+            }
             errors.increment();
             log.error("Refreshing the docs API index {} failed; requests compute it once the stored one is older "
                       + "than {}", index, maxAge, e);

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres
 to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [18.4.2] - 2026-12-15
+
+### Fixed
+- A docs API index refresh running when the instance shuts down stops before its next system or Jira project, and
+  releases its lock while the data source is still open. Before, the shutdown waited 30 seconds for it and then closed
+  the data source under it: the refresh logged several `ERROR`s, counted as failed, and its lock stayed held for up to
+  `lockAtMostFor` (45 minutes by default), so that no instance refreshed the indexes until then.
+- Creating an alias, or renaming a system, to a name that several systems have ignoring case is refused with `400`
+  (name already taken) again. Since 18.4.1 it was answered `409 AMBIGUOUS_SYSTEM_NAME`, which asks for an exact name
+  the caller cannot give.
+
 ## [18.4.1] - 2026-12-14
 
 ### Fixed

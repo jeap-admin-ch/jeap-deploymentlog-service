@@ -47,6 +47,11 @@ public class SystemRepositoryImpl implements SystemRepository {
     }
 
     @Override
+    public boolean existsByNameIgnoreCase(String name) {
+        return jpaSystemRepository.existsByNameIgnoreCase(name);
+    }
+
+    @Override
     public System save(System system) {
         return jpaSystemRepository.save(system);
     }

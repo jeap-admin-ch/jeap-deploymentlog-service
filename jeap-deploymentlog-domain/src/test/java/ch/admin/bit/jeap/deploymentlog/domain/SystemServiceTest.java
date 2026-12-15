@@ -426,7 +426,8 @@ class SystemServiceTest {
     @Test
     void createAlias_aliasAlreadyExistsAsSystem_returnException() {
         System system = getSystem();
-        when(systemRepository.findByNameIgnoreCase(anyString())).thenReturn(Optional.of(system));
+        when(systemRepository.findByNameIgnoreCase("system")).thenReturn(Optional.of(system));
+        when(systemRepository.existsByNameIgnoreCase("alias")).thenReturn(true);
 
         String message = assertThrows(SystemNameAlreadyDefinedException.class, () -> systemService.createAlias("system", "alias")).getMessage();
 
@@ -469,7 +470,8 @@ class SystemServiceTest {
     @Test
     void updateSystemName_aliasAlreadyExistsAsSystem_returnException() {
         System system = getSystem();
-        when(systemRepository.findByNameIgnoreCase(anyString())).thenReturn(Optional.of(system));
+        when(systemRepository.findByNameIgnoreCase("oldSystemName")).thenReturn(Optional.of(system));
+        when(systemRepository.existsByNameIgnoreCase("newSystemName")).thenReturn(true);
 
         String message = assertThrows(SystemNameAlreadyDefinedException.class, () -> systemService.updateSystemName("oldSystemName", "newSystemName")).getMessage();
 
