@@ -1,7 +1,5 @@
 # AGENTS.md
 
-This file provides guidance to coding agents when working with code in this repository.
-
 ## What this is
 
 `jeap-deploymentlog-service` is a jEAP product (reusable microservice): it records the deployments of components
@@ -9,12 +7,7 @@ across stages, and documents them for readers - as Confluence pages, and through
 for the jEAP Doc Service, which is replacing Confluence. Instances do not run this repository: they take
 `jeap-deploymentlog-service-instance` as their Maven parent and add their configuration. A runnable
 `DeploymentLogApplication` exists in the web module as a default and test entry point. See `README.md` and
-[Architecture](docs/architecture.md).
-
-The Maven parent is `jeap-spring-boot-parent`, which supplies most dependency versions and plugin configuration.
-
-- **Spring Boot 4.x**: uses the `@AutoConfiguration` pattern (not legacy `spring.factories`).
-- **Java 25**: required minimum version.
+[Architecture](docs/architecture.md). It uses Java 25 and `jeap-spring-boot-parent` (Spring Boot 4).
 
 ## Commands
 
@@ -39,7 +32,6 @@ Run from the repository root.
 ```
 
 - `test` runs no integration test (`*IT`). Half of the web module's tests are integration tests.
-- `-DskipTests` still runs the integration tests in this build; skip everything with `-Dmaven.test.skip=true`.
 - Tests run against **H2 in-memory in PostgreSQL mode** (`jdbc:h2:mem:...;MODE=PostgreSQL`): no Docker or
   Testcontainers needed. Flyway migrations run against H2 in tests, so schema changes must stay PostgreSQL- and
   H2-compatible.
@@ -121,19 +113,3 @@ and the Confluence side are in docgen, except the redirect of `DeploymentDocCont
 - MCP tools and their security: [MCP Server](docs/mcp.md) and the
   [MCP module's AGENTS.md](jeap-deploymentlog-mcp/AGENTS.md).
 - Setting up an instance: [Getting Started](docs/getting-started.md).
-
-## License compliance
-
-The build runs `org.honton.chas:license-maven-plugin` (`license:compliance`) and generates `THIRD-PARTY-LICENSES.md` via
-the codehaus `license-maven-plugin`. After changing dependencies, run a full `./mvnw verify` to confirm the compliance
-check passes; if new transitive dependencies appear, regenerate and commit `THIRD-PARTY-LICENSES.md` (it has its own
-commit convention in history).
-
-## Versioning
-
-- Semantic Versioning; all changes documented in [CHANGELOG.md](./CHANGELOG.md) (Keep a Changelog format).
-- `setPomVersions.sh` updates the version across all module POMs.
-- When working on a feature branch, increase the version to `x.y.z-SNAPSHOT` in the POMs.
-- When bumping the version, also update the changelog and the version and date in `publiccode.yml`.
-- When the version on a feature branch has not yet been bumped compared to master, ask the user if a major, minor or
-  patch version bump should be performed, and update the version accordingly.
