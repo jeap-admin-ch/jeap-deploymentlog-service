@@ -38,7 +38,7 @@
     <packaging>pom</packaging>
 
     <properties>
-        <asciidoc-confluence-publisher-client.version>0.37.0</asciidoc-confluence-publisher-client.version>
+        <asciidoc-confluence-publisher-client.version>0.36.0</asciidoc-confluence-publisher-client.version>
         <maven.javadoc.skip>false</maven.javadoc.skip>
     </properties>
 
