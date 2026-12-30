@@ -37,7 +37,7 @@ public class DocumentationGeneratorConfig {
 
     @Bean
     ConfluenceClient confluenceClient(DocumentationGeneratorConfluenceProperties props) {
-        return new ConfluenceRestV1Client(props.getUrl(), true, false, null, null, props.getUsername(), props.getPassword());
+        return new ConfluenceRestV1Client(props.getUrl(), true, false, null, 0, null, props.getUsername(), props.getPassword());
     }
 
     @Bean
